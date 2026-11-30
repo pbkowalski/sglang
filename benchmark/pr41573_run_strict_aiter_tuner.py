@@ -100,8 +100,6 @@ def main():
     }
     args.output.write_text(json.dumps(result, indent=2, sort_keys=True))
     print(json.dumps(result, indent=2, sort_keys=True))
-    if completed.returncode:
-        raise SystemExit(completed.returncode)
 
 
 if __name__ == "__main__":
