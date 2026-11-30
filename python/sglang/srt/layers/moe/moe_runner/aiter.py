@@ -199,14 +199,9 @@ class AiterRunnerCore(MoeRunnerCore):
         if layer_id not in selected_layers:
             return
         rows = int(runner_input.hidden_states.shape[0])
-        selected_rows = {
-            int(value)
-            for value in os.getenv(
-                "SGLANG_MIMO_CAPTURE_ROWS", "1,2,4,8,16,32,64,128,256"
-            ).split(",")
-            if value
-        }
-        if rows not in selected_rows:
+        row_specification = os.getenv("SGLANG_MIMO_CAPTURE_ROWS", "")
+        selected_rows = {int(value) for value in row_specification.split(",") if value}
+        if selected_rows and rows not in selected_rows:
             return
         captured = getattr(self, "_mimo_captured_rows", set())
         if rows in captured:
