@@ -176,6 +176,109 @@ class AiterRunnerCore(MoeRunnerCore):
 
         apply_aiter_small_moe_sort_patch()
 
+    def _capture_mimo_inputs(
+        self,
+        runner_input: AiterRunnerInput,
+        quant_info: AiterMoeQuantInfo,
+        output: torch.Tensor,
+        path: str,
+        extra: dict[str, Any],
+    ) -> None:
+        root = os.getenv("SGLANG_MIMO_CAPTURE_DIR")
+        marker = os.getenv("SGLANG_MIMO_CAPTURE_MARKER")
+        if not root or not marker or not os.path.exists(marker):
+            return
+        layer_id = self.config.layer_id
+        if layer_id is None:
+            return
+        selected_layers = {
+            int(value)
+            for value in os.getenv("SGLANG_MIMO_CAPTURE_LAYERS", "1,35,69").split(",")
+            if value
+        }
+        if layer_id not in selected_layers:
+            return
+        rows = int(runner_input.hidden_states.shape[0])
+        selected_rows = {
+            int(value)
+            for value in os.getenv(
+                "SGLANG_MIMO_CAPTURE_ROWS", "1,2,4,8,16,32,64,128,256"
+            ).split(",")
+            if value
+        }
+        if rows not in selected_rows:
+            return
+        captured = getattr(self, "_mimo_captured_rows", set())
+        if rows in captured:
+            return
+        maximum = int(os.getenv("SGLANG_MIMO_CAPTURE_MAX_SHAPES", "3"))
+        if len(captured) >= maximum:
+            return
+
+        rank = (
+            torch.distributed.get_rank()
+            if torch.distributed.is_available() and torch.distributed.is_initialized()
+            else 0
+        )
+        os.makedirs(root, exist_ok=True)
+
+        def cpu(value):
+            return value.detach().cpu() if isinstance(value, torch.Tensor) else value
+
+        weights_path = os.path.join(root, f"weights_rank{rank}_layer{layer_id}.pt")
+        if not os.path.exists(weights_path):
+            temporary = f"{weights_path}.tmp"
+            torch.save(
+                {
+                    "w13_weight": cpu(quant_info.w13_weight),
+                    "w2_weight": cpu(quant_info.w2_weight),
+                    "w13_scale": cpu(quant_info.w13_scale),
+                    "w2_scale": cpu(quant_info.w2_scale),
+                    "expert_mask": cpu(quant_info.expert_mask),
+                    "hidden_pad": quant_info.hidden_pad,
+                    "intermediate_pad": quant_info.intermediate_pad,
+                    "doweight_stage1": quant_info.doweight_stage1,
+                },
+                temporary,
+            )
+            os.replace(temporary, weights_path)
+
+        gate_mode = extra.get("gate_mode")
+        call_path = os.path.join(
+            root,
+            f"call_rank{rank}_layer{layer_id}_m{rows}_{path}.pt",
+        )
+        temporary = f"{call_path}.tmp"
+        torch.save(
+            {
+                "hidden_states": cpu(runner_input.hidden_states),
+                "topk_weights": cpu(runner_input.topk_weights),
+                "topk_ids": cpu(runner_input.topk_ids),
+                "a1_scale": cpu(runner_input.a1_scale),
+                "output": cpu(output),
+                "quant_type": str(runner_input.quant_type),
+                "fp8_activations": quant_info.fp8_activations,
+                "swiglu_limit": quant_info.swiglu_limit,
+                "gate_mode": str(getattr(gate_mode, "value", gate_mode)),
+                "path": path,
+                "rank": rank,
+                "layer": layer_id,
+                "rows": rows,
+            },
+            temporary,
+        )
+        os.replace(temporary, call_path)
+        captured.add(rows)
+        self._mimo_captured_rows = captured
+        logger.warning(
+            "MIMO_CAPTURE rank=%d layer=%d rows=%d path=%s gate_mode=%s",
+            rank,
+            layer_id,
+            rows,
+            path,
+            gate_mode,
+        )
+
     def run(
         self,
         runner_input: AiterRunnerInput,
@@ -313,6 +416,13 @@ class AiterRunnerCore(MoeRunnerCore):
                         swiglu_limit=quant_info.swiglu_limit,
                     )
                     if out is not None:
+                        self._capture_mimo_inputs(
+                            runner_input,
+                            quant_info,
+                            out,
+                            "smallm",
+                            extra,
+                        )
                         return AiterRunnerOutput(hidden_states=out)
             except _smallm.SmallMMoeUnavailable:
                 pass
@@ -352,6 +462,13 @@ class AiterRunnerCore(MoeRunnerCore):
             hidden_pad=quant_info.hidden_pad,
             intermediate_pad=quant_info.intermediate_pad,
             **extra,
+        )
+        self._capture_mimo_inputs(
+            runner_input,
+            quant_info,
+            output,
+            "fused_moe",
+            extra,
         )
         return AiterRunnerOutput(hidden_states=output)
 
