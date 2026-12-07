@@ -30,7 +30,6 @@ RUN set -eux; \
     git clone --branch "${SGLANG_BRANCH}" "${SGLANG_REPO}" /sgl-workspace/sglang; \
     git -C /sgl-workspace/sglang checkout -f "${SGLANG_REV}"; \
     test "$(git -C /sgl-workspace/sglang rev-parse HEAD)" = "${SGLANG_REV}"; \
-    python3 -m pip install --no-cache-dir --no-deps -e /sgl-workspace/sglang/python; \
     grep -q '^class ErgoForCausalLM' /sgl-workspace/sglang/python/sglang/srt/models/ergo.py; \
     grep -q 'get_moe_runner_backend().is_aiter()' /sgl-workspace/sglang/python/sglang/srt/models/ergo.py; \
     grep -q '^    \"relu2\": \"Relu2\",' /sgl-workspace/sglang/python/sglang/srt/layers/moe/moe_runner/aiter.py; \
