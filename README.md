@@ -4,10 +4,10 @@ This image adds the open Amazon Ergo SGLang stack to the 2026-12-06 MI355X image
 
 | Item | Value |
 | --- | --- |
-| Image | `amdsiloai/sglang-private:collector_261207_amazon_ergo_mi355` (push after the compatibility test) |
+| Image | `amdsiloai/sglang-private:collector_261207_amazon_ergo_mi355@sha256:3c220f83dbf6af10eeba233524d183ab31b94257d0a31327cb07f79752e58f31` |
 | Base image | `lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73` |
-| Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile) |
-| Test | One direct SGLang reasoning request on eight MI355X GPUs |
+| Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile), [`pip_freeze.txt`](collector/pip_freeze.txt) |
+| Test | One direct SGLang reasoning request on eight MI355X GPUs, job `391200`, node `crsuse2-m2m-v3-033` |
 
 ## Versions
 
@@ -47,8 +47,8 @@ docker build --network=host -t amdsiloai/sglang-private:collector_261207_amazon_
 
 ## Warnings
 
-- The stack has no MI355X serving result yet.
-- Do not use this image as a performance baseline before the compatibility test passes.
+- The compatibility smoke is not a performance baseline.
+- The compatibility smoke disables the decode and prefill CUDA graphs.
 # SGLang: Fast inference for LLMs and multimodal models
 
 <p align="center" id="sglangtop">
