@@ -1,3 +1,54 @@
+# collector_261207_amazon_ergo_mi355
+
+This image adds the open Amazon Ergo SGLang stack to the 2026-12-06 MI355X image.
+
+| Item | Value |
+| --- | --- |
+| Image | `amdsiloai/sglang-private:collector_261207_amazon_ergo_mi355` (push after the compatibility test) |
+| Base image | `lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73` |
+| Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile) |
+| Test | One direct SGLang reasoning request on eight MI355X GPUs |
+
+## Versions
+
+| Part | Version | Source | Change against the base image |
+| --- | --- | --- | --- |
+| SGLang | `ffc4d37231f843d3521c799e06a17260ee020fa4` | this branch | Three port commits |
+| SGLang base | `6c383e7e85130cc1702a2050bd26aa87f5926f59` | base image | none |
+| AITER | `09497204a230a265b419f27965563ed5325c9562` | base image | none |
+| torch | 2.11.0 | base image | none |
+| Triton | `b7ddcf86c095de79527ba3098503e73158bb94bd` | base image | none |
+| ROCm | 10.0 | base image | none |
+
+## SGLang
+
+| Commit | PR | PR head used | Change | Port | State |
+| --- | --- | --- | --- | --- | --- |
+| `90c393a4d3` | [sglang#54692](https://github.com/sgl-project/sglang/pull/54692) | stack commit `a8bece21d97f93d5c1b860f8c4032c4ebb0a6f2e` | Core model, protocol, and DSpark support | full stack revision | open |
+| `209f0d2af1` | [sglang#54787](https://github.com/sgl-project/sglang/pull/54787) | `51a9982ed99d73f1e51abd06aeb153b3a3dc7533` | All-reduce expert parallelism | full | open |
+| `ffc4d37231` | [sglang#54790](https://github.com/sgl-project/sglang/pull/54790) | `506976e295cfa16f61c1b6d859dfbd35f64506e3` | AMD MXFP4 ReLU² experts on AITER | full | open |
+
+The current head of [sglang#54692](https://github.com/sgl-project/sglang/pull/54692) differs from its commit in the AMD stack.
+The image keeps the coherent stack from [sglang#54790](https://github.com/sgl-project/sglang/pull/54790).
+
+## Server
+
+- Model: `Amazon-FMR/Ergo`, revision `6c3135eb42c8ef2ae46eb693e1a503f57432ff26`.
+- Topology: TP8 and EP8.
+- Flags: `--moe-runner-backend aiter`, `--moe-a2a-backend none`, `--attention-backend triton`.
+
+## Build again
+
+```bash
+git clone --depth 1 --branch collector_261207_amazon_ergo_mi355 https://github.com/pbkowalski/sglang.git
+cd sglang
+docker build --network=host -t amdsiloai/sglang-private:collector_261207_amazon_ergo_mi355 collector/
+```
+
+## Warnings
+
+- The stack has no MI355X serving result yet.
+- Do not use this image as a performance baseline before the compatibility test passes.
 # SGLang: Fast inference for LLMs and multimodal models
 
 <p align="center" id="sglangtop">
