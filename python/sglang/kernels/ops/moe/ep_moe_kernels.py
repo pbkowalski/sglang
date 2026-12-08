@@ -1578,6 +1578,49 @@ def _weighted_route_sum_kernel(
 
 
 @triton.jit
+def _expert_rmsnorm_weighted_sum_kernel(
+    expert_outputs_ptr,
+    local_expert_ids_ptr,
+    route_weights_ptr,
+    norm_scales_ptr,
+    output_ptr,
+    eps,
+    hidden_size: tl.constexpr,
+    top_k: tl.constexpr,
+    num_local_experts: tl.constexpr,
+    BLOCK_H: tl.constexpr,
+):
+    token = tl.program_id(0).to(tl.int64)
+    cols = tl.arange(0, BLOCK_H)
+    col_mask = cols < hidden_size
+    accumulator = tl.zeros((BLOCK_H,), dtype=tl.float32)
+
+    for slot in range(top_k):
+        route = token * top_k + slot
+        local_expert = tl.load(local_expert_ids_ptr + route)
+        is_local = (local_expert >= 0) & (local_expert < num_local_experts)
+        mask = col_mask & is_local
+        x = tl.load(
+            expert_outputs_ptr + route * hidden_size + cols,
+            mask=mask,
+            other=0.0,
+        ).to(tl.float32)
+        variance = tl.sum(x * x, axis=0) / hidden_size
+        rstd = tl.rsqrt(variance + eps)
+        scale = tl.load(
+            norm_scales_ptr + local_expert * hidden_size + cols,
+            mask=mask,
+            other=0.0,
+        ).to(tl.float32)
+        normalized = tl.where(is_local, x * rstd * scale, 0.0)
+        normalized = normalized.to(expert_outputs_ptr.dtype.element_ty).to(tl.float32)
+        weight = tl.load(route_weights_ptr + route).to(tl.float32)
+        accumulator += normalized * weight
+
+    tl.store(output_ptr + token * hidden_size + cols, accumulator, mask=col_mask)
+
+
+@triton.jit
 def _expert_rmsnorm_weighted_sum_indexed_kernel(
     rows_ptr,
     route_index_ptr,
@@ -1695,22 +1738,16 @@ def expert_rmsnorm_weighted_sum(
 
     block_h = triton.next_power_of_2(hidden_size)
     num_warps = 16 if block_h >= 4096 else 8
-    _expert_rms_norm_inplace_kernel[(num_tokens * top_k,)](
+    _expert_rmsnorm_weighted_sum_kernel[(num_tokens,)](
         expert_outputs,
         local_expert_ids,
+        route_weights,
         norm_scales,
+        output,
         eps,
         hidden_size=hidden_size,
-        num_local_experts=norm_scales.shape[0],
-        BLOCK_H=block_h,
-        num_warps=num_warps,
-    )
-    _weighted_route_sum_kernel[(num_tokens,)](
-        expert_outputs,
-        route_weights,
-        output,
-        hidden_size=hidden_size,
         top_k=top_k,
+        num_local_experts=norm_scales.shape[0],
         BLOCK_H=block_h,
         num_warps=num_warps,
     )
