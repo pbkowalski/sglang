@@ -4,10 +4,10 @@ This image tests the open Amazon Ergo MI355X SGLang optimization stack.
 
 | Item | Value |
 | --- | --- |
-| Image | `amdsiloai/sglang-private:collector_261208_amazon_ergo_mi355_stack` (pending test) |
+| Image | `amdsiloai/sglang-private:collector_261208_amazon_ergo_mi355_stack@sha256:c498b25e917b02acb8d656646a9caa7179e5d995765a0937497b5fbae46b4660` |
 | Base image | `lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73` |
 | Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile) |
-| Test | Pending MI355X compatibility and same-node performance tests |
+| Test | 16 kernel tests and the TP4/EP4 smoke pass |
 
 ## Versions
 
@@ -41,10 +41,11 @@ That head contains its open dependency stack.
 - The initial comparison uses lossless MXFP4 experts.
 - The first test does not enable DSpark or lossy W4A8 prefill.
 - Use `--moe-runner-backend triton` to select the new MI355X MoE path.
+- MLflow: [TP4/EP4 smoke](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/201745293331688/runs/08c4d8d771df45bca79ecdf6959a635b).
 
 ## Warnings
 
 - The stack targets TP4 and EP4.
 - The stack is a draft and has several open dependencies.
 - Recheck the official checkpoint revision before each run.
-- Do not use the image for a result until the tests pass and the registry digest is recorded.
+- The matched TP4 baseline comparison is pending.
