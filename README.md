@@ -7,7 +7,7 @@ This image fuses the Amazon Ergo routed-expert RMSNorm and weighted sum into one
 | Image | `amdsiloai/sglang-private:collector_261208_amazon_ergo_fused_finalizer@sha256:5c9dcc817d4476aa977e0ba0d069858b82a0b2ed0d3481f798e0e8f5afbb5a94` |
 | Base image | `lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73` |
 | Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile) |
-| Test | Six MI355X GPU regression cases pass |
+| Test | Six GPU regression cases pass; the end-to-end A/B is mixed |
 
 ## Versions
 
@@ -36,6 +36,7 @@ The image keeps the coherent Ergo stack from [sglang#54790](https://github.com/s
 - Model: `Amazon-FMR/Ergo`, revision `6c3135eb42c8ef2ae46eb693e1a503f57432ff26`.
 - Topology: TP8 and EP8.
 - Flags: `--moe-runner-backend aiter`, `--moe-a2a-backend none`, `--enable-shared-experts-attn-tp`.
+- MLflow: [fused finalizer A/B](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/201745293331688/runs/920d56abab0c4987b47df7dabdbd08b7).
 
 ## Build again
 
@@ -47,5 +48,6 @@ docker build --network=host -t amdsiloai/sglang-private:collector_261208_amazon_
 
 ## Warnings
 
-- The end-to-end performance A/B is pending.
+- Throughput changes range from −1.16% to +1.93%.
+- The result does not justify a candidate profile or an upstream PR.
 - The current head of [sglang#54692](https://github.com/sgl-project/sglang/pull/54692) differs from the coherent AMD stack.
