@@ -7,7 +7,7 @@ This image tests alternate Amazon Ergo MI355X decode expert layouts.
 | Image | `amdsiloai/sglang-private:collector_261208_amazon_ergo_expert_layout@sha256:e48387eb404f4aed1d032b121a9d02cdbe868215ae1373f8d01bbda0dfa9ba80` |
 | Base image | `lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73` |
 | Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile) |
-| Test | Both layouts pass 24 GPU tests; performance tests are running |
+| Test | Both layouts pass 24 GPU tests; both performance tests regress |
 
 ## Versions
 
@@ -45,10 +45,13 @@ That head contains its open dependency stack.
 - Set `SGLANG_ERGO_EXPERT_LARGE_CONFIG=wave2` to test two column groups per wave.
 - Set `SGLANG_ERGO_EXPERT_LARGE_CONFIG=split2` to test workgroup split-K.
 - The default value `wave4` preserves the upstream stack.
+- MLflow: [wave2](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/201745293331688/runs/4f219e7c99fe4aeeb8bdec938131b8c9).
+- MLflow: [split2](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/201745293331688/runs/9265ce3c14f44d76a76f599babfd5bf5).
 
 ## Warnings
 
 - The stack targets TP4 and EP4.
 - The stack is a draft and has several open dependencies.
 - Recheck the official checkpoint revision before each run.
-- The end-to-end performance results are pending.
+- `wave2` reduces C32 throughput by 2.47% to 3.91%.
+- `split2` reduces C32 throughput by 0.76% to 0.92%.
