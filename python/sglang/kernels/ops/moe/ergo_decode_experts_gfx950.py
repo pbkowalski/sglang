@@ -33,6 +33,7 @@ kernels.
 """
 
 import functools
+import os
 
 import flydsl.compiler as flyc
 import flydsl.expr as fx
@@ -466,9 +467,20 @@ def _configs(num_tokens: int):
     16 a work item, workgroups a CU, and whether a wave takes whole items. One token's up projection takes one column
     group and three workgroups a CU; up to WAVE_ITEMS_TOKENS - 1 tokens two and two, with a workgroup's waves splitting
     an item's K; from WAVE_ITEMS_TOKENS tokens on, items of four column groups a wave over all of K, one workgroup a
-    CU."""
+    CU. ``SGLANG_ERGO_EXPERT_WG_PER_CU`` overrides the large-batch workgroup count for tuning."""
     if num_tokens >= WAVE_ITEMS_TOKENS:
-        return (4, 1, True), (4, 1, True)
+        value = os.getenv("SGLANG_ERGO_EXPERT_WG_PER_CU", "1")
+        try:
+            wg_per_cu = int(value)
+        except ValueError as exc:
+            raise ValueError(
+                f"SGLANG_ERGO_EXPERT_WG_PER_CU must be an integer from 1 to 4, got {value!r}"
+            ) from exc
+        if not 1 <= wg_per_cu <= 4:
+            raise ValueError(
+                f"SGLANG_ERGO_EXPERT_WG_PER_CU must be an integer from 1 to 4, got {value!r}"
+            )
+        return (4, wg_per_cu, True), (4, wg_per_cu, True)
     return ((1, 3, False) if num_tokens == 1 else (2, 2, False)), (2, 2, False)
 
 
