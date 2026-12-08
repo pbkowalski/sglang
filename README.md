@@ -7,7 +7,7 @@ This image tunes the Amazon Ergo MI355X decode expert workgroup count.
 | Image | `amdsiloai/sglang-private:collector_261208_amazon_ergo_expert_grid@sha256:583f8e58d46b37d4ea7e029cfb592bff523d4044e56db91b7dbd94e323a21cf7` |
 | Base image | `lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73` |
 | Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile) |
-| Test | 21 GPU tests pass; the performance A/B is running |
+| Test | 21 GPU tests pass; the performance A/B is neutral |
 
 ## Versions
 
@@ -44,10 +44,11 @@ That head contains its open dependency stack.
 - Use `--moe-runner-backend triton` to select the new MI355X MoE path.
 - Set `SGLANG_ERGO_EXPERT_WG_PER_CU=2` to test two workgroups per CU.
 - The default value `1` preserves the upstream stack.
+- MLflow: [C32 A/B](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/201745293331688/runs/026e55729dd149e2a66cc2fe585351b4).
 
 ## Warnings
 
 - The stack targets TP4 and EP4.
 - The stack is a draft and has several open dependencies.
 - Recheck the official checkpoint revision before each run.
-- The end-to-end performance result is pending.
+- Throughput changes by −0.45% at 1k and −0.13% at 8k.
