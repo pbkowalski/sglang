@@ -4,10 +4,10 @@ This image tests alternate Amazon Ergo MI355X decode expert layouts.
 
 | Item | Value |
 | --- | --- |
-| Image | `amdsiloai/sglang-private:collector_261208_amazon_ergo_expert_layout` (pending test) |
+| Image | `amdsiloai/sglang-private:collector_261208_amazon_ergo_expert_layout@sha256:e48387eb404f4aed1d032b121a9d02cdbe868215ae1373f8d01bbda0dfa9ba80` |
 | Base image | `lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73` |
 | Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile) |
-| Test | Pending MI355X correctness and performance tests |
+| Test | Both layouts pass 24 GPU tests; performance tests are running |
 
 ## Versions
 
@@ -51,4 +51,4 @@ That head contains its open dependency stack.
 - The stack targets TP4 and EP4.
 - The stack is a draft and has several open dependencies.
 - Recheck the official checkpoint revision before each run.
-- Do not use the image for a result until the tests pass and the digest is recorded.
+- The end-to-end performance results are pending.
