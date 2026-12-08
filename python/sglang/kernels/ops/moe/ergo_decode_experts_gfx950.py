@@ -467,8 +467,18 @@ def _configs(num_tokens: int):
     16 a work item, workgroups a CU, and whether a wave takes whole items. One token's up projection takes one column
     group and three workgroups a CU; up to WAVE_ITEMS_TOKENS - 1 tokens two and two, with a workgroup's waves splitting
     an item's K; from WAVE_ITEMS_TOKENS tokens on, items of four column groups a wave over all of K, one workgroup a
-    CU. ``SGLANG_ERGO_EXPERT_WG_PER_CU`` overrides the large-batch workgroup count for tuning."""
+    CU. ``SGLANG_ERGO_EXPERT_LARGE_CONFIG`` selects a large-batch layout for tuning."""
     if num_tokens >= WAVE_ITEMS_TOKENS:
+        config = os.getenv("SGLANG_ERGO_EXPERT_LARGE_CONFIG", "wave4")
+        if config == "split2":
+            return (2, 2, False), (2, 2, False)
+        if config == "wave2":
+            return (2, 1, True), (2, 1, True)
+        if config != "wave4":
+            raise ValueError(
+                "SGLANG_ERGO_EXPERT_LARGE_CONFIG must be wave4, wave2, or split2, "
+                f"got {config!r}"
+            )
         value = os.getenv("SGLANG_ERGO_EXPERT_WG_PER_CU", "1")
         try:
             wg_per_cu = int(value)
