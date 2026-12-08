@@ -4,10 +4,10 @@ This image fuses the Amazon Ergo routed-expert RMSNorm and weighted sum into one
 
 | Item | Value |
 | --- | --- |
-| Image | `amdsiloai/sglang-private:collector_261208_amazon_ergo_fused_finalizer` (pending test) |
+| Image | `amdsiloai/sglang-private:collector_261208_amazon_ergo_fused_finalizer@sha256:5c9dcc817d4476aa977e0ba0d069858b82a0b2ed0d3481f798e0e8f5afbb5a94` |
 | Base image | `lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73` |
 | Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile) |
-| Test | Pending MI355X kernel test and end-to-end A/B |
+| Test | Six MI355X GPU regression cases pass |
 
 ## Versions
 
@@ -27,7 +27,7 @@ This image fuses the Amazon Ergo routed-expert RMSNorm and weighted sum into one
 | `90c393a4d3` | [sglang#54692](https://github.com/sgl-project/sglang/pull/54692) | stack commit `a8bece21d97f93d5c1b860f8c4032c4ebb0a6f2e` | Core model, protocol, and DSpark support | full stack revision | open |
 | `209f0d2af1` | [sglang#54787](https://github.com/sgl-project/sglang/pull/54787) | `51a9982ed99d73f1e51abd06aeb153b3a3dc7533` | All-reduce expert parallelism | full | open |
 | `ffc4d37231` | [sglang#54790](https://github.com/sgl-project/sglang/pull/54790) | `506976e295cfa16f61c1b6d859dfbd35f64506e3` | AMD MXFP4 ReLU² experts on AITER | full | open |
-| `9ed60e583b` | [implementation branch](https://github.com/pbkowalski/sglang/tree/pkowalsk/ergo-fused-finalizer) | `9ed60e583b5493bc9ad32f25ad25c9d81fa27cf0` | Fuse the route finalizer | full | test pending |
+| `9ed60e583b` | [implementation branch](https://github.com/pbkowalski/sglang/tree/pkowalsk/ergo-fused-finalizer) | `9ed60e583b5493bc9ad32f25ad25c9d81fa27cf0` | Fuse the route finalizer | full | GPU test passed |
 
 The image keeps the coherent Ergo stack from [sglang#54790](https://github.com/sgl-project/sglang/pull/54790).
 
@@ -47,5 +47,5 @@ docker build --network=host -t amdsiloai/sglang-private:collector_261208_amazon_
 
 ## Warnings
 
-- The image is not a result until the kernel and end-to-end tests pass.
+- The end-to-end performance A/B is pending.
 - The current head of [sglang#54692](https://github.com/sgl-project/sglang/pull/54692) differs from the coherent AMD stack.
