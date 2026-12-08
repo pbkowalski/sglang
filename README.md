@@ -4,10 +4,10 @@ This image tunes the Amazon Ergo MI355X decode expert workgroup count.
 
 | Item | Value |
 | --- | --- |
-| Image | `amdsiloai/sglang-private:collector_261208_amazon_ergo_expert_grid` (pending test) |
+| Image | `amdsiloai/sglang-private:collector_261208_amazon_ergo_expert_grid@sha256:583f8e58d46b37d4ea7e029cfb592bff523d4044e56db91b7dbd94e323a21cf7` |
 | Base image | `lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73` |
 | Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile) |
-| Test | Pending MI355X correctness and performance tests |
+| Test | 21 GPU tests pass; the performance A/B is running |
 
 ## Versions
 
@@ -50,4 +50,4 @@ That head contains its open dependency stack.
 - The stack targets TP4 and EP4.
 - The stack is a draft and has several open dependencies.
 - Recheck the official checkpoint revision before each run.
-- Do not use the image for a result until the tests pass and the digest is recorded.
+- The end-to-end performance result is pending.
