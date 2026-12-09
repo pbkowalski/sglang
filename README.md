@@ -4,10 +4,10 @@ This image enables the Amazon Ergo sharded accept kernel for DSpark block size 4
 
 | Item | Value |
 | --- | --- |
-| Image | `amdsiloai/sglang-private:collector_261209_amazon_ergo_block4` (pending test) |
+| Image | `amdsiloai/sglang-private:collector_261209_amazon_ergo_block4@sha256:c704fcff29dcac826570a61262ebf72606bd5658454daed2df68aba5644ff67e` |
 | Base image | `lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73` |
 | Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile) |
-| Test | Pending MI355X correctness and performance tests |
+| Test | 13 focused tests and end-to-end serving pass; performance regresses |
 
 ## Versions
 
@@ -44,10 +44,12 @@ That head contains its open dependency stack.
 - Use `--moe-runner-backend triton` to select the new MI355X MoE path.
 - Use `--speculative-dspark-block-size 4`.
 - The change keeps block size 6 unchanged.
+- MLflow: [block-4 A/B](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/201745293331688/runs/f1287e4a8d1d414bb97d0b69cb4d9f83).
 
 ## Warnings
 
 - The stack targets TP4 and EP4.
 - The stack is a draft and has several open dependencies.
 - Recheck the official checkpoint revision before each run.
-- Do not use the image for a result until the tests pass and the digest is recorded.
+- Block 4 accepts 4.48 tokens versus 6.65 for block 6.
+- Block 4 reduces throughput by 16.05%.
