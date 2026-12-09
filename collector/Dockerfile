@@ -5,7 +5,7 @@ ARG BASE_IMAGE
 ARG BASE_SGLANG_REV=6c383e7e85130cc1702a2050bd26aa87f5926f59
 ARG SGLANG_REPO=https://github.com/pbkowalski/sglang.git
 ARG SGLANG_BRANCH=collector_261209_amazon_ergo_no_ahead
-ARG SGLANG_REV=86c1f75a2c5622731712caa0a8cc63d54cf0678d
+ARG SGLANG_REV=baab9f478c4d03543153141c9d92c38f5ca8a8bb
 ARG AITER_REV=09497204a230a265b419f27965563ed5325c9562
 ARG TRITON_REV=b7ddcf86c095de79527ba3098503e73158bb94bd
 ARG ERGO_RUNTIME_PR=https://github.com/sgl-project/sglang/pull/56107
@@ -46,6 +46,7 @@ RUN set -eux; \
     grep -q 'SGLANG_ERGO_X_COPIES' /sgl-workspace/sgl-amd-mono/sgl_amd_mono/ergo/gfx950/swa_segment.py; \
     grep -q 'SGLANG_ERGO_VERIFY_QKV_AT' /sgl-workspace/sgl-amd-mono/sgl_amd_mono/ergo/gfx950/swa_segment.py; \
     grep -q 'SGLANG_ERGO_VERIFY_AHEAD' /sgl-workspace/sgl-amd-mono/sgl_amd_mono/ergo/gfx950/swa_segment.py; \
+    grep -q 'SGLANG_ERGO_FRONT_AHEAD' /sgl-workspace/sglang/python/sglang/srt/models/ergo_lowb_run.py; \
     grep -q '^def expert_rmsnorm_route_sum(' /sgl-workspace/sglang/python/sglang/kernels/ops/moe/ergo.py; \
     grep -q '^class ErgoBoundary' /sgl-workspace/sglang/python/sglang/kernels/ops/communication/ergo_boundary.py; \
     test -f /sgl-workspace/sglang/python/sglang/kernels/ops/moe/ergo_wide_experts_gfx950.py; \
