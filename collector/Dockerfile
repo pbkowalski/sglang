@@ -15,7 +15,7 @@ ARG ERGO_KERNEL_PR=https://github.com/sgl-project/sglang/pull/56092
 ARG MONO_REPO=https://github.com/pbkowalski/sgl-amd-mono.git
 ARG MONO_BRANCH=pkowalsk/ergo-verify-tuning
 ARG MONO_PR=https://github.com/sgl-project/sgl-amd-mono/pull/291
-ARG MONO_REV=d3edd7427a195463ab448de0faf8af61ee1a9f47
+ARG MONO_REV=53cdcfb32ddc324afe92c7159384d472f957a859
 
 LABEL ai.amd.collector.branch="${SGLANG_BRANCH}" \
       ai.amd.base_image="${BASE_IMAGE}" \
