@@ -40,6 +40,7 @@ routing from the logits.
 from __future__ import annotations
 
 import functools
+import os
 from typing import Optional
 
 import torch
@@ -47,7 +48,20 @@ import torch
 ROWS = (7, 14, 21, 28, 35, 42, 49, 56)
 WIDE = 21  # rows from which the launches take the wide layout (the experts run between them)
 ROUTE_KEYS = ("ids", "weights", "sorted_ids", "expert_ids", "num_post")
-FRONT_AHEAD = 2  # front items an O workgroup issues into the attention window
+
+
+def _front_ahead():
+    value = os.getenv("SGLANG_ERGO_FRONT_AHEAD", "2")
+    try:
+        value = int(value)
+    except ValueError:
+        raise ValueError("SGLANG_ERGO_FRONT_AHEAD must be 0, 1, or 2") from None
+    if value not in (0, 1, 2):
+        raise ValueError("SGLANG_ERGO_FRONT_AHEAD must be 0, 1, or 2")
+    return value
+
+
+FRONT_AHEAD = _front_ahead()
 # The deadline of every guarded wait in a launch (and of a step's first wait). Some of those waits follow the
 # in-launch all-reduces, so they also wait for the slowest rank: a rank that stalls (a host pause, a slow step) only
 # makes the launch wait, far past any stall measured while serving (one first-call build: 3.3 s), while a real
