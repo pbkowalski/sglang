@@ -48,12 +48,14 @@ That head contains its open dependency stack.
 
 ## Result
 
-The test uses DSpark with 8192 input tokens, 100 output tokens, and concurrency 1.
+The tests use DSpark with 8192 input tokens and 100 output tokens.
 
-| Issue point | Throughput | TTFT | TPOT | Accept length | Result |
-| --- | ---: | ---: | ---: | ---: | --- |
-| Route sum | 184.9553 tok/s | 350.7369 ms | 1.5862 ms | 6.65 | keep |
-| Input wait | 185.0706 tok/s | 350.7861 ms | 1.5819 ms | 6.65 | neutral |
+| Concurrency | Issue point | Throughput | TTFT | TPOT | Accept length | Result |
+| ---: | --- | ---: | ---: | ---: | ---: | --- |
+| 1 | Route sum | 184.9553 tok/s | 350.7369 ms | 1.5862 ms | 6.65 | keep |
+| 1 | Input wait | 185.0706 tok/s | 350.7861 ms | 1.5819 ms | 6.65 | neutral |
+| 32 | Route sum | 154.0602 tok/s | 15311.9197 ms | 1.6086 ms | 6.5956 | keep |
+| 32 | Input wait | 153.9175 tok/s | 15324.3388 ms | 1.6207 ms | 6.5707 | neutral |
 
 Keep the route-sum issue point.
 
