@@ -4,10 +4,10 @@ This image tunes the split between early and late front-weight issue work.
 
 | Item | Value |
 | --- | --- |
-| Image | `amdsiloai/sglang-private:collector_261209_amazon_ergo_front_pre` (pending test) |
+| Image | `amdsiloai/sglang-private:collector_261209_amazon_ergo_front_pre@sha256:b7bd5da53248255851d8d8cddab8922d769806de42bd8b229184fe191968af67` |
 | Base image | `lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73` |
 | Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile) |
-| Test | Pending MI355X correctness and performance tests |
+| Test | Depths 0 and 8 each pass 16 GPU tests. Both performance changes are neutral. |
 
 ## Versions
 
@@ -46,9 +46,20 @@ That head contains its open dependency stack.
 - The default value is 4.
 - The default values preserve [sgl-amd-mono#291](https://github.com/sgl-project/sgl-amd-mono/pull/291).
 
+## Result
+
+The test uses DSpark with 8192 input tokens, 100 output tokens, and concurrency 1.
+
+| Early splits | Throughput | TTFT | TPOT | Accept length | Result |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| 4 | 184.9553 tok/s | 350.7369 ms | 1.5862 ms | 6.65 | keep |
+| 0 | 184.0792 tok/s | 350.9755 ms | 1.6084 ms | 6.65 | neutral |
+| 8 | 184.9959 tok/s | 351.2918 ms | 1.5793 ms | 6.65 | neutral |
+
+Keep the default value of 4.
+
 ## Warnings
 
 - The stack targets TP4 and EP4.
 - The stack is a draft and has several open dependencies.
 - Recheck the official checkpoint revision before each run.
-- Do not use the image for a result until the tests pass and the digest is recorded.
