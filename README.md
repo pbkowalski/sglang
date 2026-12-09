@@ -4,10 +4,10 @@ This image tunes front scheduling inside the Amazon Ergo persistent verify kerne
 
 | Item | Value |
 | --- | --- |
-| Image | `amdsiloai/sglang-private:collector_261209_amazon_ergo_front_schedule` (pending test) |
+| Image | `amdsiloai/sglang-private:collector_261209_amazon_ergo_front_schedule@sha256:b34c51fecc9ca35f7bf3bb6d5c4527da41cc524048b68673d49aaf46e69a620d` |
 | Base image | `lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73` |
 | Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile) |
-| Test | Pending MI355X correctness and performance tests |
+| Test | Both flags pass 10 GPU tests. Warm-front regresses throughput by 5.09%. Head-front changes throughput by +0.10%. |
 
 ## Versions
 
@@ -46,9 +46,20 @@ That head contains its open dependency stack.
 - Set `SGLANG_ERGO_HEAD_FRONT=1` to share front work with head workgroups.
 - The default values preserve [sgl-amd-mono#291](https://github.com/sgl-project/sgl-amd-mono/pull/291).
 
+## Result
+
+The test uses DSpark with 8192 input tokens, 100 output tokens, and concurrency 1.
+
+| Arm | Throughput | TTFT | TPOT | Accept length | Result |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Default | 184.9553 tok/s | 350.7369 ms | 1.5862 ms | 6.65 | keep |
+| Warm-front | 175.5472 tok/s | 350.6997 ms | 1.8744 ms | 6.65 | reject |
+| Head-front | 185.1503 tok/s | 349.9441 ms | 1.5895 ms | 6.65 | neutral |
+
+Keep the default front schedule.
+
 ## Warnings
 
 - The stack targets TP4 and EP4.
 - The stack is a draft and has several open dependencies.
 - Recheck the official checkpoint revision before each run.
-- Do not use the image for a result until the tests pass and the digest is recorded.
