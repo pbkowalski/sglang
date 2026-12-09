@@ -7,7 +7,7 @@ This image tunes the Amazon Ergo persistent verify QKV prefetch depth.
 | Image | `amdsiloai/sglang-private:collector_261209_amazon_ergo_verify_depth@sha256:60961ec9dcf57fdc9bb59f7c1b11a76a8cbb5f0b9b580ca774da5c3086856148` |
 | Base image | `lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73` |
 | Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile) |
-| Test | Depths 8, 24, and 32 each pass 11 GPU tests |
+| Test | All depths pass 11 GPU tests; none improves end-to-end performance |
 
 ## Versions
 
@@ -44,10 +44,13 @@ That head contains its open dependency stack.
 - Use `--moe-runner-backend triton` to select the new MI355X MoE path.
 - Set `SGLANG_ERGO_VERIFY_QKV_DEPTH` to select 1 to 32 prefetched QKV steps.
 - The default value `16` preserves [sgl-amd-mono#291](https://github.com/sgl-project/sgl-amd-mono/pull/291).
+- MLflow: [depth 8](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/201745293331688/runs/0570344ea93d4b5e9283ed3b91c63426).
+- MLflow: [depth 24](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/201745293331688/runs/163c01d490bb4730a74c2f1a25a946e2).
+- MLflow: [depth 32](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/201745293331688/runs/4bb47b34158e4e079280712adc53eeab).
 
 ## Warnings
 
 - The stack targets TP4 and EP4.
 - The stack is a draft and has several open dependencies.
 - Recheck the official checkpoint revision before each run.
-- The end-to-end performance results are pending.
+- Keep the default QKV depth `16`.
