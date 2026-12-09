@@ -17,7 +17,7 @@ This image disables preload-ahead scheduling in the persistent verify kernel.
 | SGLang base | `6c383e7e85130cc1702a2050bd26aa87f5926f59` | base image |
 | AITER | `09497204a230a265b419f27965563ed5325c9562` | base image |
 | Triton | `b7ddcf86c095de79527ba3098503e73158bb94bd` | base image |
-| sgl-amd-mono | `53cdcfb32ddc324afe92c7159384d472f957a859` | Pawel tuning branch |
+| sgl-amd-mono | `cd1890e11a88e408ffe1e036958d31d1be1c7a12` | Pawel tuning branch |
 | torch | 2.11.0 | base image |
 | ROCm | 10.0 | base image |
 
@@ -30,7 +30,7 @@ This image disables preload-ahead scheduling in the persistent verify kernel.
 | SGLang | [sglang#56093](https://github.com/sgl-project/sglang/pull/56093), MI355X MoE kernels | included in the stack |
 | SGLang | [sglang#56092](https://github.com/sgl-project/sglang/pull/56092), boundary and attention kernels | included in the stack |
 | sgl-amd-mono | [sgl-amd-mono#291](https://github.com/sgl-project/sgl-amd-mono/pull/291), low-batch launches | `7a6dc1e774a95986c77e674862b1893ce0c05267` |
-| sgl-amd-mono | Verify preload schedule | `53cdcfb32ddc324afe92c7159384d472f957a859` |
+| sgl-amd-mono | Verify preload schedule | `cd1890e11a88e408ffe1e036958d31d1be1c7a12` |
 | SGLang | Front issue-ahead override | `baab9f478c4d03543153141c9d92c38f5ca8a8bb` |
 
 The collector adds one scheduling override after the full head of [sglang#56107](https://github.com/sgl-project/sglang/pull/56107).
