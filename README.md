@@ -4,10 +4,10 @@ This image tunes the Amazon Ergo persistent global-attention split count.
 
 | Item | Value |
 | --- | --- |
-| Image | `amdsiloai/sglang-private:collector_261209_amazon_ergo_global_splits` (pending test) |
+| Image | `amdsiloai/sglang-private:collector_261209_amazon_ergo_global_splits@sha256:024b22c49e7654cf87315b2739939d9683ffc4a1850b8c16c6f90b7ee37d1589` |
 | Base image | `lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73` |
 | Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile) |
-| Test | Pending MI355X correctness and performance tests |
+| Test | Split 64 passes; split 32 faults; split 64 is neutral |
 
 ## Versions
 
@@ -44,10 +44,12 @@ That head contains its open dependency stack.
 - Use `--moe-runner-backend triton` to select the new MI355X MoE path.
 - Set `SGLANG_ERGO_GLOBAL_ATTN_SPLITS=64` for the 8k prefix regime.
 - The default value `128` preserves [sgl-amd-mono#291](https://github.com/sgl-project/sgl-amd-mono/pull/291).
+- MLflow: [split-64 A/B](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/201745293331688/runs/866cad27bbc341a6b6a6cd8166c4160e).
 
 ## Warnings
 
 - The stack targets TP4 and EP4.
 - The stack is a draft and has several open dependencies.
 - Recheck the official checkpoint revision before each run.
-- Do not use the image for a result until the tests pass and the digest is recorded.
+- Split 64 changes throughput by −0.24%.
+- Split 32 causes a multi-GPU memory fault. Do not use it.
