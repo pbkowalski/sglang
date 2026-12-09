@@ -4,10 +4,10 @@ This image tunes the Amazon Ergo persistent verify QKV prefetch depth.
 
 | Item | Value |
 | --- | --- |
-| Image | `amdsiloai/sglang-private:collector_261209_amazon_ergo_verify_depth` (pending test) |
+| Image | `amdsiloai/sglang-private:collector_261209_amazon_ergo_verify_depth@sha256:60961ec9dcf57fdc9bb59f7c1b11a76a8cbb5f0b9b580ca774da5c3086856148` |
 | Base image | `lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73` |
 | Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile) |
-| Test | Pending MI355X correctness and performance tests |
+| Test | Depths 8, 24, and 32 each pass 11 GPU tests |
 
 ## Versions
 
@@ -50,4 +50,4 @@ That head contains its open dependency stack.
 - The stack targets TP4 and EP4.
 - The stack is a draft and has several open dependencies.
 - Recheck the official checkpoint revision before each run.
-- Do not use the image for a result until the tests pass and the digest is recorded.
+- The end-to-end performance results are pending.
