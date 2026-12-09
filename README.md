@@ -4,10 +4,10 @@ This image disables preload-ahead scheduling in the persistent verify kernel.
 
 | Item | Value |
 | --- | --- |
-| Image | `amdsiloai/sglang-private:collector_261209_amazon_ergo_no_ahead` (pending test) |
+| Image | `amdsiloai/sglang-private:collector_261209_amazon_ergo_no_ahead@sha256:58d6e76530981d52d5d81785dfbc5a1163391633e562bd84602ba9d36a1fc768` |
 | Base image | `lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73` |
 | Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile) |
-| Test | Pending MI355X correctness and performance tests |
+| Test | No-ahead passes 22 GPU tests. It regresses throughput and TPOT. |
 
 ## Versions
 
@@ -48,9 +48,22 @@ The PR head contains its open dependency stack.
 - The default value is 1.
 - The default values preserve [sgl-amd-mono#291](https://github.com/sgl-project/sgl-amd-mono/pull/291).
 
+## Result
+
+The test uses DSpark with 8192 input tokens, 100 output tokens, and concurrency 1.
+
+| Schedule | Throughput | TTFT | TPOT | Accept length | Result |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Preload ahead | 184.9553 tok/s | 350.7369 ms | 1.5862 ms | 6.65 | keep |
+| No ahead | 183.1379 tok/s | 350.9087 ms | 1.6376 ms | 6.65 | reject |
+
+Keep preload-ahead scheduling.
+
+Two earlier launch attempts failed before the benchmark.
+They exposed the coupled front schedule and a stale test fixture.
+
 ## Warnings
 
 - The stack targets TP4 and EP4.
 - The stack is a draft and has several open dependencies.
 - Recheck the official checkpoint revision before each run.
-- Do not use the image for a result until the tests pass and the digest is recorded.
