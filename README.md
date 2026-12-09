@@ -4,10 +4,10 @@ This image tunes the number of copies of the front input rows.
 
 | Item | Value |
 | --- | --- |
-| Image | `amdsiloai/sglang-private:collector_261209_amazon_ergo_x_copies` (pending test) |
+| Image | `amdsiloai/sglang-private:collector_261209_amazon_ergo_x_copies@sha256:a2544667abc8199fc747c075b55271f3914b84806c59e496181ab2332bb7c81b` |
 | Base image | `lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73` |
 | Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile) |
-| Test | Pending MI355X correctness and performance tests |
+| Test | Copy counts 2, 4, and 8 each pass 25 GPU tests. All performance changes are neutral or worse. |
 
 ## Versions
 
@@ -46,9 +46,21 @@ That head contains its open dependency stack.
 - The default value is 1.
 - The default values preserve [sgl-amd-mono#291](https://github.com/sgl-project/sgl-amd-mono/pull/291).
 
+## Result
+
+The test uses DSpark with 8192 input tokens, 100 output tokens, and concurrency 1.
+
+| Copies | Throughput | TTFT | TPOT | Accept length | Result |
+| ---: | ---: | ---: | ---: | ---: | --- |
+| 1 | 184.9553 tok/s | 350.7369 ms | 1.5862 ms | 6.65 | keep |
+| 2 | 185.0495 tok/s | 349.7889 ms | 1.5932 ms | 6.65 | neutral |
+| 4 | 184.1191 tok/s | 351.5734 ms | 1.6017 ms | 6.65 | neutral |
+| 8 | 183.9147 tok/s | 350.3719 ms | 1.6204 ms | 6.65 | reject |
+
+Keep one input-row copy.
+
 ## Warnings
 
 - The stack targets TP4 and EP4.
 - The stack is a draft and has several open dependencies.
 - Recheck the official checkpoint revision before each run.
-- Do not use the image for a result until the tests pass and the digest is recorded.
