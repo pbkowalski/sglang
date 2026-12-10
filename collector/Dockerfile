@@ -2,7 +2,7 @@ ARG BASE_IMAGE=lmsysorg/sglang:v0.5.23-rocm10-mi35x@sha256:cff45eca86da10fbe140f
 FROM ${BASE_IMAGE}
 
 ARG BASE_IMAGE
-ARG SGLANG_REPO=https://github.com/amd-oshkarav/sglang.git
+ARG SGLANG_REPO=https://github.com/pbkowalski/sglang.git
 ARG SGLANG_BRANCH=collector_261210_mimo_2.6_attlas
 ARG SGLANG_DIR=/sgl-workspace/sglang
 ARG SGLANG_REV=d0a414fe9a68d48d24bf34f013fbb70752c060f9

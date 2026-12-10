@@ -7,6 +7,7 @@ This branch builds the MiMo V2.6 ATTLAS capture stack for MI355X.
 | Image | `amdsiloai/sglang-private:collector_261210_mimo_2.6_attlas` (node-local only) |
 | Base image | `lmsysorg/sglang:v0.5.23-rocm10-mi35x@sha256:cff45eca86da10fbe140f85df196ef241e932bbae8036afa45942e633c3ed6c5` |
 | Build files | [`collector/`](collector/) |
+| Source fork | `pbkowalski/sglang` |
 | ITT | `0b843a8dbbff2bc04b77742dd9a886a025a193f4` |
 | Runs | Pending |
 
@@ -55,6 +56,7 @@ Do not push this image. The user requested a node-local build on 2026-12-10.
 ## Warning
 
 The build recipe records all source inputs. It does not archive the exact built image.
+The shared `amd-oshkarav/sglang` collector fork rejected the branch push, so this recipe uses the author's fork.
 # SGLang: Fast inference for LLMs and multimodal models
 
 <p align="center" id="sglangtop">
