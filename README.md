@@ -8,7 +8,7 @@ This branch builds the MiMo V2.6 ATTLAS capture stack for MI355X.
 | Base image | `lmsysorg/sglang:v0.5.23-rocm10-mi35x@sha256:cff45eca86da10fbe140f85df196ef241e932bbae8036afa45942e633c3ed6c5` |
 | Build files | [`collector/`](collector/) |
 | Source fork | `pbkowalski/sglang` |
-| ITT | `0b843a8dbbff2bc04b77742dd9a886a025a193f4` |
+| ITT | `77fbc74bf822af2dad1a85db511b74292ff97eaf` |
 | Runs | Pending |
 
 ## Versions
