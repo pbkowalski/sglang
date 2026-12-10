@@ -1565,6 +1565,8 @@ async def benchmark(
             )
             if profile_output.success:
                 print("Profiler started")
+            else:
+                print(f"Failed to start profiler: {profile_output.error}")
 
     # Run all requests
     benchmark_start_time = time.perf_counter()
@@ -1659,6 +1661,8 @@ async def benchmark(
                 )
                 if profile_output.success:
                     print("Profiler stopped")
+                else:
+                    print(f"Failed to stop profiler: {profile_output.error}")
 
     if pbar is not None:
         pbar.close()
