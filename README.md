@@ -51,6 +51,12 @@ Set `aiter_capture.kv_cache: omit`. Keep the PyTorch trace and AITER-Stubs bundl
 BRANCH=collector_261210_mimo_2.6_attlas PUSH=0 bash scripts/build_push.sh
 ```
 
+On the allocated Crusoe node, run:
+
+```bash
+bash collector/run_smoke.sh
+```
+
 Do not push this image. The user requested a node-local build on 2026-12-10.
 
 ## Warning
