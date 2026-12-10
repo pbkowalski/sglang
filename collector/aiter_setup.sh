@@ -34,8 +34,8 @@ fi
 
 python3 - <<'PY'
 from aiter.ops.unified_attention import unified_attention
-from aiter.ops.flydsl.gemm_a8w8_blockscale import gemm_a8w8_blockscale
+from aiter.ops.flydsl.gemm_a8w8_blockscale import run_gemm_a8w8_blockscale
 
 assert callable(unified_attention)
-assert callable(gemm_a8w8_blockscale)
+assert callable(run_gemm_a8w8_blockscale)
 PY
