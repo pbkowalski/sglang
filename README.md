@@ -1,3 +1,60 @@
+# collector_261210_mimo_2.6_attlas
+
+This branch builds the MiMo V2.6 ATTLAS capture stack for MI355X.
+
+| Item | Value |
+| --- | --- |
+| Image | `amdsiloai/sglang-private:collector_261210_mimo_2.6_attlas` (node-local only) |
+| Base image | `lmsysorg/sglang:v0.5.23-rocm10-mi35x@sha256:cff45eca86da10fbe140f85df196ef241e932bbae8036afa45942e633c3ed6c5` |
+| Build files | [`collector/`](collector/) |
+| ITT | `0b843a8dbbff2bc04b77742dd9a886a025a193f4` |
+| Runs | Pending |
+
+## Versions
+
+| Part | Version | Source |
+| --- | --- | --- |
+| SGLang | `d0a414fe9a68d48d24bf34f013fbb70752c060f9` | this branch |
+| SGLang start | `77f984935df96dce290796c5e2419f6eb7ec583a` (2026-12-10) | `sgl-project/sglang` main |
+| AITER | `3b93c8a38b165e450a4a42cffca6bfecae2ea227` plus two patches | `ROCm/aiter` |
+| AITER-Stubs | `7b94e4f` | vendored wheel |
+| torch | Read from `collector/pip_freeze.txt` after the build | base image |
+| Triton | `3.8.0+git4cff872c.rocm10.0.0` | base image |
+| ROCm | 10.0.0 | base image |
+
+## SGLang
+
+| Commit | Change |
+| --- | --- |
+| `d7d4c6dcec` | Port [sglang#50327](https://github.com/sgl-project/sglang/pull/50327) at `ca1be66f30fadc47f9b7c76463917aca43a189b1`. |
+| `d0a414fe9a` | Route unified attention through the AITER FlyDSL router. |
+
+## AITER
+
+| Change | Patch |
+| --- | --- |
+| [aiter#8115](https://github.com/ROCm/aiter/pull/8115) at `742e3edd20f3ca6b544f4ddc52622bff7afa7380` | [`aiter_pr8115.patch`](collector/aiter_pr8115.patch) |
+| [aiter#8388](https://github.com/ROCm/aiter/pull/8388) at `e93cb92ff28287c5974fb716c19a5b321a9848bf` | [`aiter_pr8388.patch`](collector/aiter_pr8388.patch) |
+
+[aiter#7932](https://github.com/ROCm/aiter/pull/7932) is not in this image. Its CKTile rows would override the requested FlyDSL dispatch.
+
+## Capture
+
+The image includes ITT and AITER-Stubs. ITT runs inside this image with a `cmd` server.
+
+Set `aiter_capture.kv_cache: omit`. Keep the PyTorch trace and AITER-Stubs bundle in the same MLflow parent run.
+
+## Build
+
+```bash
+BRANCH=collector_261210_mimo_2.6_attlas PUSH=0 bash scripts/build_push.sh
+```
+
+Do not push this image. The user requested a node-local build on 2026-12-10.
+
+## Warning
+
+The build recipe records all source inputs. It does not archive the exact built image.
 # SGLang: Fast inference for LLMs and multimodal models
 
 <p align="center" id="sglangtop">
