@@ -40,9 +40,15 @@ routing from the logits.
 from __future__ import annotations
 
 import functools
+import json
+import logging
+import os
+import statistics
 from typing import Optional
 
 import torch
+
+logger = logging.getLogger(__name__)
 
 ROWS = (7, 14, 21, 28, 35, 42, 49, 56)
 WIDE = 21  # rows from which the launches take the wide layout (the experts run between them)
@@ -53,6 +59,104 @@ FRONT_AHEAD = 2  # front items an O workgroup issues into the attention window
 # makes the launch wait, far past any stall measured while serving (one first-call build: 3.3 s), while a real
 # deadlock still stops the launch with its wait's site in the guard word.
 DEADLINE_S = 60.0
+
+
+def _stage_profile_limit() -> int:
+    value = os.getenv("SGLANG_ERGO_STAGE_PROFILE_LIMIT", "4")
+    try:
+        value = int(value)
+    except ValueError:
+        raise ValueError("SGLANG_ERGO_STAGE_PROFILE_LIMIT must be a positive integer") from None
+    if value < 1:
+        raise ValueError("SGLANG_ERGO_STAGE_PROFILE_LIMIT must be a positive integer")
+    return value
+
+
+def _percentile(values: list[float], q: float) -> float:
+    values = sorted(values)
+    return values[round((len(values) - 1) * q)]
+
+
+def _stage_profile_record(kind: str, layer: int, rows: int, aux: torch.Tensor, elapsed_ms: float) -> None:
+    from sgl_amd_mono.ergo.gfx950 import global_segment as G
+    from sgl_amd_mono.ergo.gfx950 import swa_segment as S
+
+    module = S if kind == "swa" else G
+    names = (
+        {
+            S.S_QKV: "qkv",
+            S.S_KV: "kv",
+            S.S_ATT: "attention",
+            S.S_O: "o",
+            S.S_N: "norm",
+            S.S_F: "front",
+            S.S_T: "tail",
+            S.S_E: "experts",
+            S.S_SD: "shared_down",
+            S.S_RS: "route_sum",
+            S.S_F0: "front_routed",
+            S.S_F1: "front_shared",
+            S.S_SORT: "sort",
+            S.S_ROUTE: "route",
+            S.S_SEL: "select",
+        }
+        if kind == "swa"
+        else G.STAGE_OF
+    )
+    data = aux.cpu().tolist()
+    totals = [
+        row[module.AUX_KERNEL_END] - row[module.AUX_KERNEL_BEGIN]
+        for row in data
+        if row[module.AUX_KERNEL_BEGIN] and row[module.AUX_KERNEL_END] > row[module.AUX_KERNEL_BEGIN]
+    ]
+    if not totals:
+        logger.warning("Ergo stage profile has no complete %s launch timestamps", kind)
+        return
+    ms_per_tick = elapsed_ms / max(totals)
+    stages = {}
+    for stage, name in names.items():
+        stage_ticks = [
+            row[module.AUX_STAGE_END + stage] - row[module.AUX_STAGE_BEGIN + stage]
+            for row in data
+            if row[module.AUX_STAGE_BEGIN + stage]
+            and row[module.AUX_STAGE_END + stage] > row[module.AUX_STAGE_BEGIN + stage]
+        ]
+        wait_ticks = [
+            row[module.AUX_WAIT_END + stage] - row[module.AUX_WAIT_BEGIN + stage]
+            for row in data
+            if row[module.AUX_WAIT_BEGIN + stage]
+            and row[module.AUX_WAIT_END + stage] > row[module.AUX_WAIT_BEGIN + stage]
+        ]
+        if stage_ticks or wait_ticks:
+            stage_ms = [value * ms_per_tick for value in stage_ticks]
+            wait_ms = [value * ms_per_tick for value in wait_ticks]
+            stages[name] = {
+                "median_ms": statistics.median(stage_ms) if stage_ms else None,
+                "p90_ms": _percentile(stage_ms, 0.9) if stage_ms else None,
+                "max_ms": max(stage_ms) if stage_ms else None,
+                "wait_median_ms": statistics.median(wait_ms) if wait_ms else None,
+                "wait_p90_ms": _percentile(wait_ms, 0.9) if wait_ms else None,
+                "workgroups_ms": stage_ms,
+                "wait_workgroups_ms": wait_ms,
+            }
+    rank = torch.distributed.get_rank() if torch.distributed.is_initialized() else 0
+    record = {
+        "rank": rank,
+        "kind": kind,
+        "layer": layer,
+        "rows": rows,
+        "elapsed_ms": elapsed_ms,
+        "tick_scale_ms": ms_per_tick,
+        "launch_median_ms": statistics.median(value * ms_per_tick for value in totals),
+        "launch_p90_ms": _percentile([value * ms_per_tick for value in totals], 0.9),
+        "stages": stages,
+    }
+    text = json.dumps(record, separators=(",", ":"), sort_keys=True)
+    logger.info("ERGO_STAGE_PROFILE %s", text)
+    path = os.getenv("SGLANG_ERGO_STAGE_PROFILE_PATH", "/tmp/ergo_stage_profile")
+    os.makedirs(path, exist_ok=True)
+    with open(os.path.join(path, f"rank{rank}.jsonl"), "a", encoding="utf-8") as file:
+        file.write(text + "\n")
 
 
 def layer_routes(layer: int, rows: int, routes: dict) -> dict:
@@ -150,6 +254,18 @@ class LayerRun:
         self.pending = None  # (block, front outputs) of the launched layer whose MoE tail has not run
         self.batch = None  # the step's forward batch (a close runs the model's FFN on it)
         self.after = {}  # layer -> the residual stream after its FFN, once known
+        self.stage_profile = os.getenv("SGLANG_ERGO_STAGE_PROFILE", "0") == "1"
+        self.stage_profile_limit = _stage_profile_limit() if self.stage_profile else 0
+        self.stage_profile_count = {"swa": 0, "global": 0}
+        self.stage_profile_aux = {}
+        if self.stage_profile:
+            from sgl_amd_mono.ergo.gfx950 import global_segment as G
+            from sgl_amd_mono.ergo.gfx950 import swa_segment as S
+
+            self.stage_profile_aux = {
+                "swa": torch.zeros((S.GRID, S.AUX_SLOTS), dtype=torch.int64, device=device),
+                "global": torch.zeros((G.GRID, G.AUX_SLOTS), dtype=torch.int64, device=device),
+            }
 
     def launched(self, block) -> bool:
         return block.layer_id in self.index
@@ -284,6 +400,15 @@ class LayerRun:
         args = (x, attn.wqkv.weight, attn.wo.weight, attn.q_norm.weight, attn.k_norm.weight, attn.q_norm.eps)
         kw = dict(k_cache=k_cache, v_cache=v_cache, cache_loc=cache_loc, kv_indptr=kv_indptr, kv_indices=kv_indices,
                   sm_scale=attn.attn.scaling, front=front, tail=tail, moe=moe, ar=self._ar(block.layer_id))
+        kind = "swa" if swa else "global"
+        profile = self.stage_profile and self.stage_profile_count[kind] < self.stage_profile_limit
+        if profile:
+            aux = self.stage_profile_aux[kind]
+            aux.zero_()
+            kw.update(prof="aux", aux=aux)
+            start = torch.cuda.Event(enable_timing=True)
+            end = torch.cuda.Event(enable_timing=True)
+            start.record()
         if swa:
             out = ergo_lowb_swa_segment(
                 *args, positions=positions, cos_sin_cache=attn.rotary_emb.cos_sin_cache, state=self.seg,
@@ -291,6 +416,11 @@ class LayerRun:
         else:
             assert tail is not None, "a global launch starts with the layer before's MoE tail"
             out = ergo_lowb_global_layer(*args, state=self.glob, layer=block.layer_id, **kw)
+        if profile:
+            end.record()
+            end.synchronize()
+            _stage_profile_record(kind, block.layer_id, self.rows, aux, start.elapsed_time(end))
+            self.stage_profile_count[kind] += 1
         fouts = out[5]
         self.pending = (block, fouts)
         return fouts["residual"], fouts["x"]
