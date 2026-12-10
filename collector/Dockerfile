@@ -5,7 +5,7 @@ ARG BASE_IMAGE
 ARG SGLANG_REPO=https://github.com/pbkowalski/sglang.git
 ARG SGLANG_BRANCH=collector_261210_mimo_2.6_attlas
 ARG SGLANG_DIR=/sgl-workspace/sglang
-ARG SGLANG_REV=d0a414fe9a68d48d24bf34f013fbb70752c060f9
+ARG SGLANG_REV=e8c5624ac5b7256c74db00394790b36128a52ebc
 ARG SGLANG_EXTRAS=auto
 ARG SGL_EVAL_VERSION=0.1.2
 ARG AITER_DIR=/sgl-workspace/aiter

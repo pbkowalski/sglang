@@ -15,7 +15,7 @@ This branch builds the MiMo V2.6 ATTLAS capture stack for MI355X.
 
 | Part | Version | Source |
 | --- | --- | --- |
-| SGLang | `d0a414fe9a68d48d24bf34f013fbb70752c060f9` | this branch |
+| SGLang | `e8c5624ac5b7256c74db00394790b36128a52ebc` | this branch |
 | SGLang start | `77f984935df96dce290796c5e2419f6eb7ec583a` (2026-12-10) | `sgl-project/sglang` main |
 | AITER | `3b93c8a38b165e450a4a42cffca6bfecae2ea227` plus two patches | `ROCm/aiter` |
 | AITER-Stubs | `7b94e4f` | vendored wheel |
@@ -29,6 +29,7 @@ This branch builds the MiMo V2.6 ATTLAS capture stack for MI355X.
 | --- | --- |
 | `d7d4c6dcec` | Port [sglang#50327](https://github.com/sgl-project/sglang/pull/50327) at `ca1be66f30fadc47f9b7c76463917aca43a189b1`. |
 | `d0a414fe9a` | Route unified attention through the AITER FlyDSL router. |
+| `e8c5624ac5` | Print runtime profiler request failures. |
 
 ## AITER
 
