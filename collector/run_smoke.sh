@@ -9,7 +9,11 @@ local_state=/mnt/m2m_nobackup/pkowalsk/attlas-capture-261210
 docker build --network=host -t "${image}" "$(dirname "$0")"
 
 mkdir -p "${local_state}/traces" "${local_state}/captures"
-rm -rf "${local_state}/traces/"* "${local_state}/captures/"*
+docker run --rm \
+    -v "${local_state}:/state" \
+    --entrypoint sh \
+    "${image}" \
+    -c 'rm -rf /state/traces/* /state/captures/*'
 
 set -a
 . /home/pkowalsk/inference-testing/.env
