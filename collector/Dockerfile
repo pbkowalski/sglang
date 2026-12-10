@@ -84,9 +84,13 @@ RUN set -eu; \
 COPY aiter_setup.sh aiter_pr8115.patch aiter_pr8388.patch /tmp/
 RUN bash /tmp/aiter_setup.sh
 
-COPY inference_testing-2.11.1-py3-none-any.whl aiter_stubs-0.1.0+g7b94e4f-py3-none-any.whl /tmp/
+COPY *.whl /tmp/
 RUN set -eu; \
-    python3 -m pip install --no-cache-dir /tmp/inference_testing-2.11.1-py3-none-any.whl; \
+    python3 -m pip install --upgrade "pip>=26.3"; \
+    python3 -m pip install --no-cache-dir \
+        /tmp/inference_testing-2.11.1-py3-none-any.whl \
+        /tmp/tigertron_profiling_view-2.1.2-py3-none-any.whl \
+        /tmp/tracelens_internal-0.2.0.20260922+g4ac05e24-py3-none-any.whl; \
     python3 -m pip install --no-cache-dir --no-deps /tmp/aiter_stubs-0.1.0+g7b94e4f-py3-none-any.whl; \
     inference-testing --help >/dev/null; \
     aiter-stubs --help >/dev/null
