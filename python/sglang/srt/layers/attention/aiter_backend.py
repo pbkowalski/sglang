@@ -72,7 +72,7 @@ try:
         paged_attention_ragged,
     )
     from aiter.mla import mla_decode_fwd, mla_prefill_fwd
-    from aiter.ops.triton.attention.unified_attention import unified_attention
+    from aiter.ops.unified_attention import unified_attention
 
     # Upstream aiter's equal-length query flag (every sequence has max_seqlen_q rows, e.g. a verify).
     _unified_attention_has_equal_seqlen_q = (
