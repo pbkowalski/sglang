@@ -15,7 +15,7 @@ ARG AITER_PR8115_HEAD=742e3edd20f3ca6b544f4ddc52622bff7afa7380
 ARG AITER_PR8388_HEAD=e93cb92ff28287c5974fb716c19a5b321a9848bf
 ARG AITER_USE_SYSTEM_TRITON=1
 ARG EXPECT_TRITON=3.8.0+git4cff872c.rocm10.0.0
-ARG ITT_REV=77fbc74bf822af2dad1a85db511b74292ff97eaf
+ARG ITT_REV=8490432bf6fb4439a4e799c4ee6dc652efa4026a
 
 ENV GPU_ARCHS=gfx950
 ENV PYTORCH_ROCM_ARCH=gfx950
@@ -88,7 +88,7 @@ COPY *.whl /tmp/
 RUN set -eu; \
     python3 -m pip install --upgrade "pip>=26.3"; \
     python3 -m pip install --no-cache-dir \
-        /tmp/inference_testing-2.11.1-py3-none-any.whl \
+        /tmp/inference_testing-2.12.0-py3-none-any.whl \
         /tmp/tigertron_profiling_view-2.1.2-py3-none-any.whl \
         /tmp/tracelens_internal-0.2.0.20260922+g4ac05e24-py3-none-any.whl; \
     python3 -m pip install --no-cache-dir --no-deps /tmp/aiter_stubs-0.1.0+g7b94e4f-py3-none-any.whl; \
