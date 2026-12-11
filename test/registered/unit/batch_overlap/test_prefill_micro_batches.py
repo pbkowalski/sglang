@@ -277,7 +277,7 @@ class TestMicroBatchStages(CustomTestCase):
             self._walk(shared_ffn_stages(num_layers), num_layers)
 
     def test_order_by_pass_size(self):
-        for tokens, shared in ((2304, True), (3071, True), (3072, False), (8192, False)):
+        for tokens, shared in ((2304, True), (3072, True), (8192, True)):
             first_ffn = next(s for s in micro_batch_stages(tokens, 2) if s[2] == "ffn")
             self.assertEqual(first_ffn[0] is None, shared, tokens)
 

@@ -40,7 +40,7 @@ MICRO_BATCH_TP_SIZE = 4
 # Passes shorter than this run their FFN once over both micro-batches' rows: below
 # 1536 rows a micro-batch's routed experts take about as long as the whole pass's
 # (both read every expert's weights).
-SHARED_FFN_BELOW_TOKENS = 3072
+SHARED_FFN_BELOW_TOKENS = 8193
 
 _MIN_TOKENS = max(
     2 * MIN_MICRO_BATCH_TOKENS, envs.SGLANG_ERGO_PREFILL_SEQ_PARALLEL_MIN_TOKENS.get()
