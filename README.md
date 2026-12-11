@@ -4,10 +4,10 @@ This image adds opt-in persistent-stage timestamps to the pinned best Amazon Erg
 
 | Item | Value |
 | --- | --- |
-| Image | `amdsiloai/sglang-private:collector_261210_amazon_ergo_stage_profile` (pending test) |
+| Image | `amdsiloai/sglang-private:collector_261210_amazon_ergo_stage_profile@sha256:149ef838a4582a77fa2e3d71329a1282c0fecc60123d10175ed20b3c6faf2438` |
 | Base image | `lmsysorg/sglang-rocm:v1.0.0-rocm10-mi35x-20261206@sha256:94e01e5f83ad119935d9d92b7d1e99a3532f4b2248151bf585bda047076eda73` |
 | Build files | [`collector/`](collector/): [`Dockerfile`](collector/Dockerfile) |
-| Test | Pending auxiliary timestamp and serving tests |
+| Test | 9 focused tests and the four-GPU real all-reduce regression pass |
 
 ## Versions
 
@@ -51,4 +51,3 @@ The profile changes are off by default.
 - The stack targets TP4 and EP4.
 - The stack is a draft and has several open dependencies.
 - Recheck the official checkpoint revision before each run.
-- Do not use the image for a result until the tests pass and the digest is recorded.
