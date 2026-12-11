@@ -24,6 +24,8 @@ import math
 from typing import Dict, Sequence, Tuple
 
 import torch
+import triton
+import triton.language as tl
 
 FLAG_PAGE_BYTES = 1 << 16
 FLAG_VALUES = 255  # byte flag values 1..255; 0 is the zeroed page
@@ -32,11 +34,9 @@ _HSA_SIGNAL_CONDITION_LT = 2
 _HSA_WAIT_STATE_ACTIVE = 1
 _UINT64_MAX = (1 << 64) - 1
 _HIP_IPC_LAZY_PEER_ACCESS = 1
-_HIP_STREAM_WAIT_VALUE_EQ = 1
 _HSA_AGENT_INFO_DEVICE = 17
 _HSA_DEVICE_TYPE_GPU = 1
 _HSA_AMD_AGENT_INFO_BDFID = 0xA006
-_HSA_FOR_CALLBACK = None
 
 
 class _Agent(ctypes.Structure):
@@ -80,7 +80,6 @@ class _DLManagedTensor(ctypes.Structure):
 
 
 _DLDeleter = ctypes.CFUNCTYPE(None, ctypes.POINTER(_DLManagedTensor))
-_HIPHostFn = ctypes.CFUNCTYPE(None, ctypes.c_void_p)
 _DLManagedTensor._fields_ = [
     ("dl_tensor", _DLTensor),
     ("manager_ctx", ctypes.c_void_p),
@@ -93,9 +92,17 @@ def _keep_owner(_managed) -> None:
     pass
 
 
-@_HIPHostFn
-def _release_signal(handle) -> None:
-    _HSA_FOR_CALLBACK.hsa_signal_store_screlease(Signal(handle), 0)
+@triton.jit
+def _store_i64(ptr, value):
+    tl.store(ptr.to(tl.pointer_type(tl.int64)), value)
+
+
+@triton.jit
+def _wait_i32(ptr, value):
+    p = ptr.to(tl.pointer_type(tl.int32))
+    current = tl.atomic_cas(p, value, value)
+    while current != value:
+        current = tl.atomic_cas(p, value, value)
 
 
 class _DLPackView:
@@ -140,8 +147,6 @@ def _hip():
         ("hipMemset", [vp, ctypes.c_int, ctypes.c_size_t]),
         ("hipIpcGetMemHandle", [ctypes.POINTER(_IpcHandle), vp]),
         ("hipIpcOpenMemHandle", [ctypes.POINTER(vp), _IpcHandle, ctypes.c_uint]),
-        ("hipLaunchHostFunc", [vp, _HIPHostFn, vp]),
-        ("hipStreamWaitValue32", [vp, vp, ctypes.c_uint32, ctypes.c_uint, ctypes.c_uint32]),
     ):
         fn = getattr(lib, name)
         fn.argtypes, fn.restype = args, ctypes.c_int
@@ -149,7 +154,6 @@ def _hip():
 
 
 def _hsa():
-    global _HSA_FOR_CALLBACK
     lib = ctypes.CDLL("libhsa-runtime64.so.1")
     vp = ctypes.c_void_p
     lib.hsa_amd_memory_copy_engine_status.argtypes = [_Agent, _Agent, ctypes.POINTER(ctypes.c_uint32)]
@@ -165,7 +169,6 @@ def _hsa():
         ctypes.c_int, ctypes.c_bool,
     ]
     _check(lib.hsa_init(), "hsa_init")
-    _HSA_FOR_CALLBACK = lib
     return lib
 
 
@@ -284,14 +287,7 @@ class PeerCopyEngines:
     def ready(self) -> Signal:
         """A signal the engines wait on, released when the forward stream gets here."""
         s = self._signal()
-        _check(
-            self._hip.hipLaunchHostFunc(
-                torch.cuda.current_stream().cuda_stream,
-                _release_signal,
-                ctypes.c_void_p(s.handle),
-            ),
-            "hipLaunchHostFunc",
-        )
+        _store_i64[(1,)](s.handle + 8, 0)
         return s
 
     def copy(self, peer: int, dst_offset: int, src: int, nbytes: int, deps: Sequence[Signal]) -> Signal:
@@ -314,12 +310,9 @@ class PeerCopyEngines:
 
     def wait_flags(self, word: int, value: int) -> None:
         """The forward stream waits until all four bytes of flag word `word` of this rank's flag page hold `value`."""
-        _check(
-            self._hip.hipStreamWaitValue32(
-                torch.cuda.current_stream().cuda_stream, self.base + self.flags_offset + 4 * word,
-                value * 0x01010101, _HIP_STREAM_WAIT_VALUE_EQ, 0xFFFFFFFF,
-            ),
-            "hipStreamWaitValue32",
+        _wait_i32[(1,)](
+            self.base + self.flags_offset + 4 * word,
+            value * 0x01010101,
         )
 
     def view(self, offset: int, shape: Sequence[int], dtype: torch.dtype) -> torch.Tensor:
