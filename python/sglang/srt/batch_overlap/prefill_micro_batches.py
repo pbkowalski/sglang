@@ -52,7 +52,8 @@ def prefill_micro_batches_enabled() -> bool:
     micro-batches' attention backends) and the model (their exchange) build for at
     startup."""
     return (
-        envs.SGLANG_ERGO_PREFILL_SEQ_PARALLEL.get()
+        envs.SGLANG_ERGO_PREFILL_MICRO_BATCHES.get()
+        and envs.SGLANG_ERGO_PREFILL_SEQ_PARALLEL.get()
         and is_hip()
         and get_parallel().attn_tp_size == MICRO_BATCH_TP_SIZE
         and not is_dp_attention_enabled()

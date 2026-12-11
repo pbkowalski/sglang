@@ -95,6 +95,14 @@ class TestMicroBatchSplitPoint(CustomTestCase):
 
 
 class TestSplitsIntoMicroBatches(CustomTestCase):
+    def test_disabled_before_platform_checks(self):
+        with mock.patch.object(
+            prefill_micro_batches.envs.SGLANG_ERGO_PREFILL_MICRO_BATCHES,
+            "get",
+            return_value=False,
+        ):
+            self.assertFalse(prefill_micro_batches.prefill_micro_batches_enabled())
+
     def _splits(self, num_tokens, mode=ForwardMode.EXTEND, mixed=False):
         batch = SimpleNamespace(
             forward_mode=mode,
