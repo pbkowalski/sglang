@@ -42,10 +42,12 @@ The profile changes are off by default.
 - Hardware: MI355X.
 - Use `--moe-runner-backend triton` to select the new MI355X MoE path.
 - Set `SGLANG_ERGO_PREFILL_SEQ_PARALLEL=1`.
-- Set `SGLANG_ERGO_PREFILL_SEQ_PARALLEL_MIN_TOKENS=1024`.
+- Set `SGLANG_ERGO_PREFILL_SEQ_PARALLEL_MIN_TOKENS=2048`.
 - Set `SGLANG_ERGO_PREFILL_MICRO_BATCHES=0`.
 - The cache-disabled 8k/C1 profile is in [MLflow](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/201745293331688/runs/79039fa7e5714defbf383cfc5b04192d).
-- TTFT changes from 504.6 ms to 436.8 ms.
+- The final OOB sweep is in [MLflow](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/201745293331688/runs/420db003204647f4a20e8cd19b5fd28b).
+- The 8k throughput geomean improves by 5.02%.
+- GSM8K flexible-extract is 97.19%.
 
 ## Warnings
 
