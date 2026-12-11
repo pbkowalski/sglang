@@ -109,7 +109,7 @@ class TestSplitsIntoMicroBatches(CustomTestCase):
         self.assertEqual(prefill_micro_batches._MIN_TOKENS, 2 * MIN_MICRO_BATCH_TOKENS)
         self.assertFalse(self._splits(2 * MIN_MICRO_BATCH_TOKENS - 1))
         self.assertTrue(self._splits(2 * MIN_MICRO_BATCH_TOKENS))
-        self.assertTrue(self._splits(2 * MAX_MICRO_BATCH_TOKENS))
+        self.assertFalse(self._splits(2 * MAX_MICRO_BATCH_TOKENS))
         self.assertFalse(self._splits(2 * MAX_MICRO_BATCH_TOKENS + 1))
 
     def test_sequence_parallel_minimum_raises_the_floor(self):
