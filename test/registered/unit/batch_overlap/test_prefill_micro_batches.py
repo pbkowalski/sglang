@@ -109,7 +109,7 @@ class TestSplitsIntoMicroBatches(CustomTestCase):
         self.assertEqual(prefill_micro_batches._MIN_TOKENS, 2 * MIN_MICRO_BATCH_TOKENS)
         self.assertFalse(self._splits(2 * MIN_MICRO_BATCH_TOKENS - 1))
         self.assertTrue(self._splits(2 * MIN_MICRO_BATCH_TOKENS))
-        self.assertTrue(self._splits(2 * MAX_MICRO_BATCH_TOKENS))
+        self.assertFalse(self._splits(2 * MAX_MICRO_BATCH_TOKENS))
         self.assertFalse(self._splits(2 * MAX_MICRO_BATCH_TOKENS + 1))
 
     def test_sequence_parallel_minimum_raises_the_floor(self):
@@ -277,7 +277,7 @@ class TestMicroBatchStages(CustomTestCase):
             self._walk(shared_ffn_stages(num_layers), num_layers)
 
     def test_order_by_pass_size(self):
-        for tokens, shared in ((2304, True), (3072, True), (8192, True)):
+        for tokens, shared in ((2304, True), (3071, True), (3072, False), (8192, False)):
             first_ffn = next(s for s in micro_batch_stages(tokens, 2) if s[2] == "ffn")
             self.assertEqual(first_ffn[0] is None, shared, tokens)
 

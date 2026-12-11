@@ -40,7 +40,7 @@ MICRO_BATCH_TP_SIZE = 4
 # Passes shorter than this run their FFN once over both micro-batches' rows: below
 # 1536 rows a micro-batch's routed experts take about as long as the whole pass's
 # (both read every expert's weights).
-SHARED_FFN_BELOW_TOKENS = 8193
+SHARED_FFN_BELOW_TOKENS = 3072
 
 _MIN_TOKENS = max(
     2 * MIN_MICRO_BATCH_TOKENS, envs.SGLANG_ERGO_PREFILL_SEQ_PARALLEL_MIN_TOKENS.get()
@@ -66,7 +66,7 @@ def splits_into_micro_batches(forward_batch: ForwardBatch) -> bool:
         and not forward_batch.eager_mixed_as_extend
         and forward_batch.input_embeds is None
         and forward_batch.replace_embeds is None
-        and _MIN_TOKENS <= forward_batch.extend_num_tokens <= 2 * MAX_MICRO_BATCH_TOKENS
+        and _MIN_TOKENS <= forward_batch.extend_num_tokens < 2 * MAX_MICRO_BATCH_TOKENS
     )
 
 
