@@ -181,7 +181,14 @@ class ErgoSeqExchange:
         slot, flag = self._next(_AG)
         e = self.engines
         dst = self._ag_block_offset(slot, q)
-        assert rows.data_ptr() == e.base + dst, "rows must be gather_rows(q)"
+        expected = e.base + dst
+        if rows.data_ptr() != expected:
+            raise AssertionError(
+                "rows must be gather_rows(q): "
+                f"rank={self.rank} epoch={self._epoch[_AG]} slot={slot} q={q} "
+                f"ptr={rows.data_ptr():#x} expected={expected:#x} base={e.base:#x} "
+                f"shape={tuple(rows.shape)} stride={tuple(rows.stride())}"
+            )
         ready = e.ready()
         nbytes = q * self.hidden * _ELEM
         sent = [(p, e.copy(p, dst, rows.data_ptr(), nbytes, [ready])) for p in e.peers()]
