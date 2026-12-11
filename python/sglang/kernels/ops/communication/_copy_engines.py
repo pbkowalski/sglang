@@ -34,6 +34,7 @@ _HSA_SIGNAL_CONDITION_LT = 2
 _HSA_WAIT_STATE_ACTIVE = 1
 _UINT64_MAX = (1 << 64) - 1
 _HIP_IPC_LAZY_PEER_ACCESS = 1
+_HIP_STREAM_WAIT_VALUE_EQ = 1
 _HSA_AGENT_INFO_DEVICE = 17
 _HSA_DEVICE_TYPE_GPU = 1
 _HSA_AMD_AGENT_INFO_BDFID = 0xA006
@@ -97,15 +98,6 @@ def _store_i64(ptr, value):
     tl.store(ptr.to(tl.pointer_type(tl.int64)), value)
 
 
-@triton.jit
-def _wait_i32(ptr, value):
-    p = ptr.to(tl.pointer_type(tl.int32))
-    expected = value.to(tl.int32)
-    current = tl.atomic_cas(p, expected, expected)
-    while current != expected:
-        current = tl.atomic_cas(p, expected, expected)
-
-
 class _DLPackView:
     """A retained DLPack descriptor over memory owned by `PeerCopyEngines`."""
 
@@ -148,6 +140,7 @@ def _hip():
         ("hipMemset", [vp, ctypes.c_int, ctypes.c_size_t]),
         ("hipIpcGetMemHandle", [ctypes.POINTER(_IpcHandle), vp]),
         ("hipIpcOpenMemHandle", [ctypes.POINTER(vp), _IpcHandle, ctypes.c_uint]),
+        ("hipStreamWaitValue32", [vp, vp, ctypes.c_uint32, ctypes.c_uint, ctypes.c_uint32]),
     ):
         fn = getattr(lib, name)
         fn.argtypes, fn.restype = args, ctypes.c_int
@@ -311,9 +304,15 @@ class PeerCopyEngines:
 
     def wait_flags(self, word: int, value: int) -> None:
         """The forward stream waits until all four bytes of flag word `word` of this rank's flag page hold `value`."""
-        _wait_i32[(1,)](
-            self.base + self.flags_offset + 4 * word,
-            value * 0x01010101,
+        _check(
+            self._hip.hipStreamWaitValue32(
+                torch.cuda.current_stream().cuda_stream,
+                self.base + self.flags_offset + 4 * word,
+                value * 0x01010101,
+                _HIP_STREAM_WAIT_VALUE_EQ,
+                0xFFFFFFFF,
+            ),
+            "hipStreamWaitValue32",
         )
 
     def view(self, offset: int, shape: Sequence[int], dtype: torch.dtype) -> torch.Tensor:
