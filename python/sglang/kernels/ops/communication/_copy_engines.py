@@ -31,7 +31,6 @@ _SIGNAL_RING = 8192
 _HSA_SIGNAL_CONDITION_LT = 2
 _HSA_WAIT_STATE_ACTIVE = 1
 _UINT64_MAX = (1 << 64) - 1
-_HIP_IPC_LAZY_PEER_ACCESS = 1
 _HIP_STREAM_WAIT_VALUE_EQ = 1
 _HSA_AGENT_INFO_DEVICE = 17
 _HSA_DEVICE_TYPE_GPU = 1
@@ -48,11 +47,6 @@ class Signal(ctypes.Structure):
     _fields_ = [("handle", ctypes.c_uint64)]
 
 
-class _IpcHandle(ctypes.Structure):
-    # c_ubyte, not c_char: a c_char array field reads back cut at its first zero byte.
-    _fields_ = [("reserved", ctypes.c_ubyte * 64)]
-
-
 def _check(rc: int, what: str) -> None:
     if rc:
         raise RuntimeError(f"{what} failed with status {rc:#x}")
@@ -62,8 +56,6 @@ def _hip():
     lib = ctypes.CDLL("libamdhip64.so")
     vp = ctypes.c_void_p
     for name, args in (
-        ("hipIpcGetMemHandle", [ctypes.POINTER(_IpcHandle), vp]),
-        ("hipIpcOpenMemHandle", [ctypes.POINTER(vp), _IpcHandle, ctypes.c_uint]),
         ("hipStreamWriteValue64", [vp, vp, ctypes.c_uint64, ctypes.c_uint]),
         ("hipStreamWaitValue32", [vp, vp, ctypes.c_uint32, ctypes.c_uint, ctypes.c_uint32]),
     ):
@@ -125,32 +117,31 @@ class PeerCopyEngines:
         self._hip = hip = _hip()
         self._hsa = hsa = _hsa()
 
+        from sgl_amd_mono.common.peer import PeerBuffer
+
         total = nbytes + FLAG_PAGE_BYTES
-        self.local = torch.zeros(total, dtype=torch.uint8, device="cuda")
-        self.base = self.local.data_ptr()
-        handle = _IpcHandle()
-        _check(
-            hip.hipIpcGetMemHandle(
-                ctypes.byref(handle), ctypes.c_void_p(self.base)
-            ),
-            "hipIpcGetMemHandle",
+        self.buffer = PeerBuffer(
+            total,
+            group.cpu_group,
+            rank,
+            world,
+            torch.device("cuda"),
         )
+        self.local = self.buffer.bytes
+        self.base = self.buffer.local
         props = torch.cuda.get_device_properties(torch.cuda.current_device())
-        mine = (ctypes.string_at(ctypes.addressof(handle), ctypes.sizeof(handle)), props.pci_bus_id, props.pci_device_id)
+        mine = (props.pci_bus_id, props.pci_device_id)
         everyone = [None] * world
         dist.all_gather_object(everyone, mine, group=group.cpu_group)
-        self.peer_base: Dict[int, int] = {}
-        for p, (raw, _, _) in enumerate(everyone):
-            if p == rank:
-                continue
-            h = _IpcHandle()
-            ctypes.memmove(ctypes.addressof(h), raw, ctypes.sizeof(h))
-            ptr = ctypes.c_void_p()
-            _check(hip.hipIpcOpenMemHandle(ctypes.byref(ptr), h, _HIP_IPC_LAZY_PEER_ACCESS), "hipIpcOpenMemHandle")
-            self.peer_base[p] = ptr.value
+        addresses = self.buffer.addresses.cpu().tolist()
+        self.peer_base = {
+            p: address for p, address in enumerate(addresses) if p != rank
+        }
 
         agents = _gpu_agents(hsa)
-        self.agent = {p: agents[(bus, dev)] for p, (_, bus, dev) in enumerate(everyone)}
+        self.agent = {
+            p: agents[(bus, dev)] for p, (bus, dev) in enumerate(everyone)
+        }
         self.engine: Dict[int, int] = {}
         used = 0
         for p in [q for q in range(world) if q != rank] + [rank]:
