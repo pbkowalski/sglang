@@ -20,6 +20,7 @@ completed (normally long before: a ring holds two whole passes' exchanges).
 from __future__ import annotations
 
 import ctypes
+import math
 from typing import Dict, Sequence, Tuple
 
 import torch
@@ -111,15 +112,33 @@ def _gpu_agents(hsa) -> Dict[Tuple[int, int], _Agent]:
     return found
 
 
-def device_view(ptr: int, shape: Sequence[int], dtype: torch.dtype) -> torch.Tensor:
-    """A tensor over device memory a PeerCopyEngines owns (kept alive by it)."""
-    typestr = {torch.bfloat16: "<f2", torch.float32: "<f4", torch.int32: "<i4"}[dtype]
+class _DeviceArray:
+    """A byte array over device memory, with its allocation owner kept alive."""
 
-    class _Memory:
-        __cuda_array_interface__ = {"shape": tuple(shape), "typestr": typestr, "data": (ptr, False), "version": 2}
+    def __init__(self, owner: "PeerCopyEngines", ptr: int, nbytes: int) -> None:
+        self.owner = owner
+        self.__cuda_array_interface__ = {
+            "shape": (nbytes,),
+            "typestr": "|u1",
+            "data": (ptr, False),
+            "version": 3,
+        }
 
-    t = torch.as_tensor(_Memory(), device="cuda")
-    return t.view(dtype) if dtype == torch.bfloat16 else t
+
+def device_view(
+    owner: "PeerCopyEngines",
+    ptr: int,
+    shape: Sequence[int],
+    dtype: torch.dtype,
+) -> torch.Tensor:
+    """A zero-copy tensor over device memory that `owner` keeps alive."""
+    nbytes = math.prod(shape) * dtype.itemsize
+    raw = torch.as_tensor(_DeviceArray(owner, ptr, nbytes), device="cuda")
+    if raw.data_ptr() != ptr:
+        raise RuntimeError(
+            f"device view copied {ptr:#x} to {raw.data_ptr():#x}"
+        )
+    return raw.view(dtype).view(*shape)
 
 
 class PeerCopyEngines:
@@ -243,4 +262,4 @@ class PeerCopyEngines:
         )
 
     def view(self, offset: int, shape: Sequence[int], dtype: torch.dtype) -> torch.Tensor:
-        return device_view(self.base + offset, shape, dtype)
+        return device_view(self, self.base + offset, shape, dtype)
