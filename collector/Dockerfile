@@ -4,7 +4,7 @@ FROM ${BASE_IMAGE}
 ARG BASE_IMAGE
 ARG BASE_SGLANG_REV=6c383e7e85130cc1702a2050bd26aa87f5926f59
 ARG SGLANG_REPO=https://github.com/pbkowalski/sglang.git
-ARG SGLANG_BRANCH=collector_261211_amazon_ergo_stage_profile_fix
+ARG SGLANG_BRANCH=collector_261211_amazon_ergo_o_four_quarters
 ARG SGLANG_REV=d6b794f716c6c01991255ee82e6ee4f9c87026af
 ARG AITER_REV=09497204a230a265b419f27965563ed5325c9562
 ARG TRITON_REV=b7ddcf86c095de79527ba3098503e73158bb94bd
@@ -13,9 +13,9 @@ ARG ERGO_MODEL_PR=https://github.com/sgl-project/sglang/pull/56106
 ARG ERGO_MOE_PR=https://github.com/sgl-project/sglang/pull/56093
 ARG ERGO_KERNEL_PR=https://github.com/sgl-project/sglang/pull/56092
 ARG MONO_REPO=https://github.com/pbkowalski/sgl-amd-mono.git
-ARG MONO_BRANCH=pkowalsk/ergo-stage-profile
+ARG MONO_BRANCH=pkowalsk/ergo-o-four-quarters
 ARG MONO_PR=https://github.com/sgl-project/sgl-amd-mono/pull/291
-ARG MONO_REV=dafd8da538da458469284d4f11220539c2643466
+ARG MONO_REV=2715402906c6f7e4f5848671bae70ffa36f2f214
 
 LABEL ai.amd.collector.branch="${SGLANG_BRANCH}" \
       ai.amd.base_image="${BASE_IMAGE}" \
