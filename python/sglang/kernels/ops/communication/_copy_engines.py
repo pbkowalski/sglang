@@ -36,8 +36,7 @@ _HIP_STREAM_WAIT_VALUE_EQ = 1
 _HSA_AGENT_INFO_DEVICE = 17
 _HSA_DEVICE_TYPE_GPU = 1
 _HSA_AMD_AGENT_INFO_BDFID = 0xA006
-# amd_signal_t: kind (int64) at 0, value (int64) at 8; the stream writes the value.
-_HSA_SIGNAL_VALUE_OFFSET = 8
+_HSA_FOR_CALLBACK = None
 
 
 class _Agent(ctypes.Structure):
@@ -81,6 +80,7 @@ class _DLManagedTensor(ctypes.Structure):
 
 
 _DLDeleter = ctypes.CFUNCTYPE(None, ctypes.POINTER(_DLManagedTensor))
+_HIPHostFn = ctypes.CFUNCTYPE(None, ctypes.c_void_p)
 _DLManagedTensor._fields_ = [
     ("dl_tensor", _DLTensor),
     ("manager_ctx", ctypes.c_void_p),
@@ -91,6 +91,11 @@ _DLManagedTensor._fields_ = [
 @_DLDeleter
 def _keep_owner(_managed) -> None:
     pass
+
+
+@_HIPHostFn
+def _release_signal(handle) -> None:
+    _HSA_FOR_CALLBACK.hsa_signal_store_screlease(Signal(handle), 0)
 
 
 class _DLPackView:
@@ -135,7 +140,7 @@ def _hip():
         ("hipMemset", [vp, ctypes.c_int, ctypes.c_size_t]),
         ("hipIpcGetMemHandle", [ctypes.POINTER(_IpcHandle), vp]),
         ("hipIpcOpenMemHandle", [ctypes.POINTER(vp), _IpcHandle, ctypes.c_uint]),
-        ("hipStreamWriteValue64", [vp, vp, ctypes.c_uint64, ctypes.c_uint]),
+        ("hipLaunchHostFunc", [vp, _HIPHostFn, vp]),
         ("hipStreamWaitValue32", [vp, vp, ctypes.c_uint32, ctypes.c_uint, ctypes.c_uint32]),
     ):
         fn = getattr(lib, name)
@@ -144,6 +149,7 @@ def _hip():
 
 
 def _hsa():
+    global _HSA_FOR_CALLBACK
     lib = ctypes.CDLL("libhsa-runtime64.so.1")
     vp = ctypes.c_void_p
     lib.hsa_amd_memory_copy_engine_status.argtypes = [_Agent, _Agent, ctypes.POINTER(ctypes.c_uint32)]
@@ -159,6 +165,7 @@ def _hsa():
         ctypes.c_int, ctypes.c_bool,
     ]
     _check(lib.hsa_init(), "hsa_init")
+    _HSA_FOR_CALLBACK = lib
     return lib
 
 
@@ -278,10 +285,12 @@ class PeerCopyEngines:
         """A signal the engines wait on, released when the forward stream gets here."""
         s = self._signal()
         _check(
-            self._hip.hipStreamWriteValue64(
-                torch.cuda.current_stream().cuda_stream, s.handle + _HSA_SIGNAL_VALUE_OFFSET, 0, 0
+            self._hip.hipLaunchHostFunc(
+                torch.cuda.current_stream().cuda_stream,
+                _release_signal,
+                ctypes.c_void_p(s.handle),
             ),
-            "hipStreamWriteValue64",
+            "hipLaunchHostFunc",
         )
         return s
 
