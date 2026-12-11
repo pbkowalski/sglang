@@ -100,9 +100,10 @@ def _store_i64(ptr, value):
 @triton.jit
 def _wait_i32(ptr, value):
     p = ptr.to(tl.pointer_type(tl.int32))
-    current = tl.atomic_cas(p, value, value)
-    while current != value:
-        current = tl.atomic_cas(p, value, value)
+    expected = value.to(tl.int32)
+    current = tl.atomic_cas(p, expected, expected)
+    while current != expected:
+        current = tl.atomic_cas(p, expected, expected)
 
 
 class _DLPackView:
