@@ -15,7 +15,7 @@ ARG ERGO_KERNEL_PR=https://github.com/sgl-project/sglang/pull/56092
 ARG MONO_REPO=https://github.com/pbkowalski/sgl-amd-mono.git
 ARG MONO_BRANCH=pkowalsk/ergo-stage-profile
 ARG MONO_PR=https://github.com/sgl-project/sgl-amd-mono/pull/291
-ARG MONO_REV=b788868351dbae67f22d1423be09778912539741
+ARG MONO_REV=dafd8da538da458469284d4f11220539c2643466
 
 LABEL ai.amd.collector.branch="${SGLANG_BRANCH}" \
       ai.amd.base_image="${BASE_IMAGE}" \
