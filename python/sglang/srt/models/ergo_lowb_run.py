@@ -59,6 +59,8 @@ FRONT_AHEAD = 2  # front items an O workgroup issues into the attention window
 # makes the launch wait, far past any stall measured while serving (one first-call build: 3.3 s), while a real
 # deadlock still stops the launch with its wait's site in the guard word.
 DEADLINE_S = 60.0
+MEMREALTIME_MS_PER_TICK = 1e-5
+STAGE_PROFILE_LAYERS_PER_KIND = 2
 
 
 def _stage_profile_limit() -> int:
@@ -75,6 +77,12 @@ def _stage_profile_limit() -> int:
 def _percentile(values: list[float], q: float) -> float:
     values = sorted(values)
     return values[round((len(values) - 1) * q)]
+
+
+def _stage_profile_selected(layer: int, selected: list[int], counts: dict[int, int], limit: int) -> bool:
+    if layer not in selected and len(selected) < STAGE_PROFILE_LAYERS_PER_KIND:
+        selected.append(layer)
+    return layer in selected and counts.get(layer, 0) < limit
 
 
 def _stage_profile_record(kind: str, layer: int, rows: int, aux: torch.Tensor, elapsed_ms: float) -> None:
@@ -112,7 +120,7 @@ def _stage_profile_record(kind: str, layer: int, rows: int, aux: torch.Tensor, e
     if not totals:
         logger.warning("Ergo stage profile has no complete %s launch timestamps", kind)
         return
-    ms_per_tick = elapsed_ms / max(totals)
+    ms_per_tick = MEMREALTIME_MS_PER_TICK
     stages = {}
     for stage, name in names.items():
         stage_ticks = [
@@ -149,6 +157,7 @@ def _stage_profile_record(kind: str, layer: int, rows: int, aux: torch.Tensor, e
         "tick_scale_ms": ms_per_tick,
         "launch_median_ms": statistics.median(value * ms_per_tick for value in totals),
         "launch_p90_ms": _percentile([value * ms_per_tick for value in totals], 0.9),
+        "launch_max_ms": max(totals) * ms_per_tick,
         "stages": stages,
     }
     text = json.dumps(record, separators=(",", ":"), sort_keys=True)
@@ -256,7 +265,8 @@ class LayerRun:
         self.after = {}  # layer -> the residual stream after its FFN, once known
         self.stage_profile = os.getenv("SGLANG_ERGO_STAGE_PROFILE", "0") == "1"
         self.stage_profile_limit = _stage_profile_limit() if self.stage_profile else 0
-        self.stage_profile_count = {"swa": 0, "global": 0}
+        self.stage_profile_layers = {"swa": [], "global": []}
+        self.stage_profile_count = {"swa": {}, "global": {}}
         self.stage_profile_aux = {}
         if self.stage_profile:
             from sgl_amd_mono.ergo.gfx950 import global_segment as G
@@ -401,7 +411,9 @@ class LayerRun:
         kw = dict(k_cache=k_cache, v_cache=v_cache, cache_loc=cache_loc, kv_indptr=kv_indptr, kv_indices=kv_indices,
                   sm_scale=attn.attn.scaling, front=front, tail=tail, moe=moe, ar=self._ar(block.layer_id))
         kind = "swa" if swa else "global"
-        profile = self.stage_profile and self.stage_profile_count[kind] < self.stage_profile_limit
+        profile = self.stage_profile and _stage_profile_selected(
+            block.layer_id, self.stage_profile_layers[kind], self.stage_profile_count[kind], self.stage_profile_limit
+        )
         if profile:
             aux = self.stage_profile_aux[kind]
             aux.zero_()
@@ -420,7 +432,7 @@ class LayerRun:
             end.record()
             end.synchronize()
             _stage_profile_record(kind, block.layer_id, self.rows, aux, start.elapsed_time(end))
-            self.stage_profile_count[kind] += 1
+            self.stage_profile_count[kind][block.layer_id] = self.stage_profile_count[kind].get(block.layer_id, 0) + 1
         fouts = out[5]
         self.pending = (block, fouts)
         return fouts["residual"], fouts["x"]
