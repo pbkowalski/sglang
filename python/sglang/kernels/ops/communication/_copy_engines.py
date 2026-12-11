@@ -31,6 +31,7 @@ _SIGNAL_RING = 8192
 _HSA_SIGNAL_CONDITION_LT = 2
 _HSA_WAIT_STATE_ACTIVE = 1
 _UINT64_MAX = (1 << 64) - 1
+_HIP_IPC_LAZY_PEER_ACCESS = 1
 _HIP_STREAM_WAIT_VALUE_EQ = 1
 _HSA_AGENT_INFO_DEVICE = 17
 _HSA_DEVICE_TYPE_GPU = 1
@@ -47,6 +48,80 @@ class Signal(ctypes.Structure):
     _fields_ = [("handle", ctypes.c_uint64)]
 
 
+class _IpcHandle(ctypes.Structure):
+    _fields_ = [("reserved", ctypes.c_ubyte * 64)]
+
+
+class _DLDevice(ctypes.Structure):
+    _fields_ = [("device_type", ctypes.c_int), ("device_id", ctypes.c_int)]
+
+
+class _DLDataType(ctypes.Structure):
+    _fields_ = [
+        ("code", ctypes.c_uint8),
+        ("bits", ctypes.c_uint8),
+        ("lanes", ctypes.c_uint16),
+    ]
+
+
+class _DLTensor(ctypes.Structure):
+    _fields_ = [
+        ("data", ctypes.c_void_p),
+        ("device", _DLDevice),
+        ("ndim", ctypes.c_int),
+        ("dtype", _DLDataType),
+        ("shape", ctypes.POINTER(ctypes.c_int64)),
+        ("strides", ctypes.POINTER(ctypes.c_int64)),
+        ("byte_offset", ctypes.c_uint64),
+    ]
+
+
+class _DLManagedTensor(ctypes.Structure):
+    pass
+
+
+_DLDeleter = ctypes.CFUNCTYPE(None, ctypes.POINTER(_DLManagedTensor))
+_DLManagedTensor._fields_ = [
+    ("dl_tensor", _DLTensor),
+    ("manager_ctx", ctypes.c_void_p),
+    ("deleter", _DLDeleter),
+]
+
+
+@_DLDeleter
+def _keep_owner(_managed) -> None:
+    pass
+
+
+class _DLPackView:
+    """A retained DLPack descriptor over memory owned by `PeerCopyEngines`."""
+
+    def __init__(self, ptr: int, nbytes: int, device: int) -> None:
+        self.shape = (ctypes.c_int64 * 1)(nbytes)
+        self.managed = _DLManagedTensor(
+            _DLTensor(
+                ctypes.c_void_p(ptr),
+                _DLDevice(10, device),
+                1,
+                _DLDataType(1, 8, 1),
+                self.shape,
+                None,
+                0,
+            ),
+            None,
+            _keep_owner,
+        )
+
+    def __dlpack__(self, stream=None):
+        create = ctypes.pythonapi.PyCapsule_New
+        create.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p]
+        create.restype = ctypes.py_object
+        return create(ctypes.addressof(self.managed), b"dltensor", None)
+
+    def __dlpack_device__(self):
+        return 10, self.managed.dl_tensor.device.device_id
+
+
 def _check(rc: int, what: str) -> None:
     if rc:
         raise RuntimeError(f"{what} failed with status {rc:#x}")
@@ -56,6 +131,10 @@ def _hip():
     lib = ctypes.CDLL("libamdhip64.so")
     vp = ctypes.c_void_p
     for name, args in (
+        ("hipMalloc", [ctypes.POINTER(vp), ctypes.c_size_t]),
+        ("hipMemset", [vp, ctypes.c_int, ctypes.c_size_t]),
+        ("hipIpcGetMemHandle", [ctypes.POINTER(_IpcHandle), vp]),
+        ("hipIpcOpenMemHandle", [ctypes.POINTER(vp), _IpcHandle, ctypes.c_uint]),
         ("hipStreamWriteValue64", [vp, vp, ctypes.c_uint64, ctypes.c_uint]),
         ("hipStreamWaitValue32", [vp, vp, ctypes.c_uint32, ctypes.c_uint, ctypes.c_uint32]),
     ):
@@ -117,30 +196,40 @@ class PeerCopyEngines:
         self._hip = hip = _hip()
         self._hsa = hsa = _hsa()
 
-        from sgl_amd_mono.common.peer import PeerBuffer
-
         total = nbytes + FLAG_PAGE_BYTES
-        self.buffer = PeerBuffer(
-            total,
-            group.cpu_group,
-            rank,
-            world,
-            torch.device("cuda"),
-        )
-        self.local = self.buffer.bytes
-        self.base = self.buffer.local
+        base = ctypes.c_void_p()
+        _check(hip.hipMalloc(ctypes.byref(base), total), "hipMalloc")
+        _check(hip.hipMemset(base, 0, total), "hipMemset")
+        self.base = base.value
+        self._views = []
+        handle = _IpcHandle()
+        _check(hip.hipIpcGetMemHandle(ctypes.byref(handle), base), "hipIpcGetMemHandle")
         props = torch.cuda.get_device_properties(torch.cuda.current_device())
-        mine = (props.pci_bus_id, props.pci_device_id)
+        mine = (
+            ctypes.string_at(ctypes.addressof(handle), ctypes.sizeof(handle)),
+            props.pci_bus_id,
+            props.pci_device_id,
+        )
         everyone = [None] * world
         dist.all_gather_object(everyone, mine, group=group.cpu_group)
-        addresses = self.buffer.addresses.cpu().tolist()
-        self.peer_base = {
-            p: address for p, address in enumerate(addresses) if p != rank
-        }
+        self.peer_base: Dict[int, int] = {}
+        for p, (raw, _, _) in enumerate(everyone):
+            if p == rank:
+                continue
+            h = _IpcHandle()
+            ctypes.memmove(ctypes.addressof(h), raw, ctypes.sizeof(h))
+            ptr = ctypes.c_void_p()
+            _check(
+                hip.hipIpcOpenMemHandle(
+                    ctypes.byref(ptr), h, _HIP_IPC_LAZY_PEER_ACCESS
+                ),
+                "hipIpcOpenMemHandle",
+            )
+            self.peer_base[p] = ptr.value
 
         agents = _gpu_agents(hsa)
         self.agent = {
-            p: agents[(bus, dev)] for p, (bus, dev) in enumerate(everyone)
+            p: agents[(bus, dev)] for p, (_, bus, dev) in enumerate(everyone)
         }
         self.engine: Dict[int, int] = {}
         used = 0
@@ -226,4 +315,15 @@ class PeerCopyEngines:
 
     def view(self, offset: int, shape: Sequence[int], dtype: torch.dtype) -> torch.Tensor:
         nbytes = math.prod(shape) * dtype.itemsize
-        return self.local[offset : offset + nbytes].view(dtype).view(*shape)
+        view = _DLPackView(
+            self.base + offset,
+            nbytes,
+            torch.cuda.current_device(),
+        )
+        raw = torch.from_dlpack(view)
+        if raw.data_ptr() != self.base + offset:
+            raise RuntimeError(
+                f"DLPack view copied {self.base + offset:#x} to {raw.data_ptr():#x}"
+            )
+        self._views.append(view)
+        return raw.view(dtype).view(*shape)
