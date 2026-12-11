@@ -62,8 +62,6 @@ def _hip():
     lib = ctypes.CDLL("libamdhip64.so")
     vp = ctypes.c_void_p
     for name, args in (
-        ("hipMalloc", [ctypes.POINTER(vp), ctypes.c_size_t]),
-        ("hipMemset", [vp, ctypes.c_int, ctypes.c_size_t]),
         ("hipIpcGetMemHandle", [ctypes.POINTER(_IpcHandle), vp]),
         ("hipIpcOpenMemHandle", [ctypes.POINTER(vp), _IpcHandle, ctypes.c_uint]),
         ("hipStreamWriteValue64", [vp, vp, ctypes.c_uint64, ctypes.c_uint]),
@@ -112,35 +110,6 @@ def _gpu_agents(hsa) -> Dict[Tuple[int, int], _Agent]:
     return found
 
 
-class _DeviceArray:
-    """A byte array over device memory, with its allocation owner kept alive."""
-
-    def __init__(self, owner: "PeerCopyEngines", ptr: int, nbytes: int) -> None:
-        self.owner = owner
-        self.__cuda_array_interface__ = {
-            "shape": (nbytes,),
-            "typestr": "|u1",
-            "data": (ptr, False),
-            "version": 3,
-        }
-
-
-def device_view(
-    owner: "PeerCopyEngines",
-    ptr: int,
-    shape: Sequence[int],
-    dtype: torch.dtype,
-) -> torch.Tensor:
-    """A zero-copy tensor over device memory that `owner` keeps alive."""
-    nbytes = math.prod(shape) * dtype.itemsize
-    raw = torch.as_tensor(_DeviceArray(owner, ptr, nbytes), device="cuda")
-    if raw.data_ptr() != ptr:
-        raise RuntimeError(
-            f"device view copied {ptr:#x} to {raw.data_ptr():#x}"
-        )
-    return raw.view(dtype).view(*shape)
-
-
 class PeerCopyEngines:
     """Built by every rank of `group` (a GroupCoordinator with cpu_group), outside
     graph capture: `nbytes` of IPC-shared device memory per rank plus a flag page,
@@ -156,13 +125,16 @@ class PeerCopyEngines:
         self._hip = hip = _hip()
         self._hsa = hsa = _hsa()
 
-        base = ctypes.c_void_p()
         total = nbytes + FLAG_PAGE_BYTES
-        _check(hip.hipMalloc(ctypes.byref(base), total), "hipMalloc")
-        _check(hip.hipMemset(base, 0, total), "hipMemset")
-        self.base = base.value
+        self.local = torch.zeros(total, dtype=torch.uint8, device="cuda")
+        self.base = self.local.data_ptr()
         handle = _IpcHandle()
-        _check(hip.hipIpcGetMemHandle(ctypes.byref(handle), base), "hipIpcGetMemHandle")
+        _check(
+            hip.hipIpcGetMemHandle(
+                ctypes.byref(handle), ctypes.c_void_p(self.base)
+            ),
+            "hipIpcGetMemHandle",
+        )
         props = torch.cuda.get_device_properties(torch.cuda.current_device())
         mine = (ctypes.string_at(ctypes.addressof(handle), ctypes.sizeof(handle)), props.pci_bus_id, props.pci_device_id)
         everyone = [None] * world
@@ -262,4 +234,5 @@ class PeerCopyEngines:
         )
 
     def view(self, offset: int, shape: Sequence[int], dtype: torch.dtype) -> torch.Tensor:
-        return device_view(self, self.base + offset, shape, dtype)
+        nbytes = math.prod(shape) * dtype.itemsize
+        return self.local[offset : offset + nbytes].view(dtype).view(*shape)
