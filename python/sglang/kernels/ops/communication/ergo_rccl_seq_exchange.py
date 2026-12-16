@@ -5,6 +5,7 @@ import logging
 from dataclasses import dataclass
 
 import torch
+import torch.distributed as dist
 
 from sglang.kernels.jit.utils.hipcc import check_hip, hip_lib
 
@@ -63,10 +64,14 @@ class ErgoRCCLSeqExchange:
             raise ValueError(f"the RCCL sequence exchange runs on TP{WORLD_SIZE}")
         if max_tokens % WORLD_SIZE:
             raise ValueError("max_tokens must be a multiple of four")
-        self.group = group
         self.max_tokens = max_tokens
         self.hidden = hidden
         device = torch.device("cuda", torch.cuda.current_device())
+        self.device_group = dist.new_group(
+            ranks=group.ranks,
+            backend="nccl",
+            device_id=device,
+        )
         self.stream = _masked_stream(device, comm_cus)
         self.events = [
             (torch.cuda.Event(), torch.cuda.Event()) for _ in range(_EVENT_RING)
@@ -121,7 +126,9 @@ class ErgoRCCLSeqExchange:
         return self._issue(
             partial,
             output,
-            lambda: self.group.reduce_scatter_tensor(output, partial),
+            lambda: dist.reduce_scatter_tensor(
+                output, partial, group=self.device_group
+            ),
         )
 
     def wait_reduce_scatter_blocks(self, pending: Pending) -> torch.Tensor:
@@ -146,7 +153,9 @@ class ErgoRCCLSeqExchange:
         return self._issue(
             local_rows,
             output,
-            lambda: self.group.all_gather_into_tensor(output, local_rows),
+            lambda: dist.all_gather_into_tensor(
+                output, local_rows, group=self.device_group
+            ),
         )
 
     def wait_all_gather(self, pending: Pending) -> torch.Tensor:
