@@ -2376,6 +2376,7 @@ class ErgoMoEFeedForward(nn.Module):
             experts.w13_weight_scale,
             experts.w2_weight_scale,
             local_ids,
+            window_rows=envs.SGLANG_ERGO_MOE_WINDOW_ROWS.get() or None,
         )
         return expert_rmsnorm_weighted_sum_indexed(
             rows,
