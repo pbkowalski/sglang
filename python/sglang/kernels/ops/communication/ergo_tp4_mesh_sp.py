@@ -76,6 +76,7 @@ class ErgoTp4MeshSequenceCollective:
             raise ValueError(f"workgroups must be between 1 and {_MAX_WORKGROUPS}")
 
         self.rank = dist.get_rank(cpu_group)
+        self.cpu_group = cpu_group
         self.workgroups = workgroups
         self.max_full_elems = max_full_elems
         self.max_shard_elems = max_full_elems // _WORLD_SIZE
@@ -201,6 +202,7 @@ class ErgoTp4MeshSequenceCollective:
         if self._closed:
             return
         torch.cuda.synchronize()
+        dist.barrier(group=self.cpu_group)
         for peer_base in self._peer_bases:
             check_hip(
                 self._hip.hipIpcCloseMemHandle(ctypes.c_void_p(peer_base)),

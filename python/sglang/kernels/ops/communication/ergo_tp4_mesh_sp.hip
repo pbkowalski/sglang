@@ -45,6 +45,15 @@ mesh_reduce_scatter_bf16_tp4(MeshSP4Args args) {
     const uint32_t done = ready | 0x80000000u;
     const u32x4* src = (const u32x4*)args.src;
 
+    if (args.seq > 1 && tid < world - 1) {
+        const int peer = (rank + 1 + tid) & (world - 1);
+        const uint32_t previous_done = (args.seq - 1) | 0x80000000u;
+        while (load_system(args.flags[rank] + wg * world + peer) !=
+               previous_done) {
+            __builtin_amdgcn_s_sleep(8);
+        }
+    }
+    __syncthreads();
     for (int i = begin + tid; i < end; i += blockDim.x) {
         #pragma unroll
         for (int step = 1; step < world; ++step) {
@@ -108,12 +117,6 @@ mesh_reduce_scatter_bf16_tp4(MeshSP4Args args) {
         const int peer = (rank + 1 + tid) & (world - 1);
         store_system(args.flags[peer] + wg * world + rank, done);
     }
-    if (tid < world - 1) {
-        const int peer = (rank + 1 + tid) & (world - 1);
-        while (load_system(args.flags[rank] + wg * world + peer) != done) {
-            __builtin_amdgcn_s_sleep(8);
-        }
-    }
 }
 
 extern "C" __global__ void __launch_bounds__(512, 1)
@@ -132,6 +135,15 @@ mesh_all_gather_bf16_tp4(MeshSP4Args args) {
     u32x4* local_inbox = (u32x4*)args.inbox[rank];
     u32x4* out = (u32x4*)args.out;
 
+    if (args.seq > 1 && tid < world - 1) {
+        const int peer = (rank + 1 + tid) & (world - 1);
+        const uint32_t previous_done = (args.seq - 1) | 0x80000000u;
+        while (load_system(args.flags[rank] + wg * world + peer) !=
+               previous_done) {
+            __builtin_amdgcn_s_sleep(8);
+        }
+    }
+    __syncthreads();
     for (int i = begin + tid; i < end; i += blockDim.x) {
         const u32x4 value = src[i];
         __builtin_nontemporal_store(value, local_inbox + i);
@@ -163,11 +175,5 @@ mesh_all_gather_bf16_tp4(MeshSP4Args args) {
     if (tid < world - 1) {
         const int peer = (rank + 1 + tid) & (world - 1);
         store_system(args.flags[peer] + wg * world + rank, done);
-    }
-    if (tid < world - 1) {
-        const int peer = (rank + 1 + tid) & (world - 1);
-        while (load_system(args.flags[rank] + wg * world + peer) != done) {
-            __builtin_amdgcn_s_sleep(8);
-        }
     }
 }
