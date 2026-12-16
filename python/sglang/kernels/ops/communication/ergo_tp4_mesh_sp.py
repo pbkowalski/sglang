@@ -14,7 +14,7 @@ from sglang.kernels.jit.utils.hipcc import (
 )
 
 _SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ergo_tp4_mesh_sp.hip")
-_WORKGROUPS = 32
+_MAX_WORKGROUPS = 256
 _WORLD_SIZE = 4
 _kernels = None
 
@@ -66,14 +66,17 @@ def _bind_hip():
 class ErgoTp4MeshSequenceCollective:
     """Experimental TP4 BF16 reduce-scatter and all-gather for Ergo row shards."""
 
-    def __init__(self, cpu_group, max_full_elems: int):
+    def __init__(self, cpu_group, max_full_elems: int, workgroups: int = 32):
         world_size = dist.get_world_size(cpu_group)
         if world_size != _WORLD_SIZE:
             raise ValueError(f"TP4 mesh needs world size 4, got {world_size}")
         if max_full_elems <= 0 or max_full_elems % (_WORLD_SIZE * 8):
             raise ValueError("max_full_elems must be positive and divisible by 32")
+        if not 1 <= workgroups <= _MAX_WORKGROUPS:
+            raise ValueError(f"workgroups must be between 1 and {_MAX_WORKGROUPS}")
 
         self.rank = dist.get_rank(cpu_group)
+        self.workgroups = workgroups
         self.max_full_elems = max_full_elems
         self.max_shard_elems = max_full_elems // _WORLD_SIZE
         self._hip = _bind_hip()
@@ -84,7 +87,9 @@ class ErgoTp4MeshSequenceCollective:
 
         self._rs_bytes = max_full_elems * torch.bfloat16.itemsize
         self._ag_bytes = self.max_shard_elems * torch.bfloat16.itemsize
-        self._flag_bytes = _WORKGROUPS * _WORLD_SIZE * ctypes.sizeof(ctypes.c_uint32)
+        self._flag_bytes = (
+            _MAX_WORKGROUPS * _WORLD_SIZE * ctypes.sizeof(ctypes.c_uint32)
+        )
         total_bytes = self._rs_bytes + self._ag_bytes + 2 * self._flag_bytes
 
         base = ctypes.c_void_p()
@@ -158,7 +163,7 @@ class ErgoTp4MeshSequenceCollective:
             self._next_seq("rs"),
         )
         self._reduce_scatter.launch(
-            _WORKGROUPS,
+            self.workgroups,
             args,
             torch.cuda.current_stream(full_partial.device).cuda_stream,
             block=512,
@@ -185,7 +190,7 @@ class ErgoTp4MeshSequenceCollective:
             self._next_seq("ag"),
         )
         self._all_gather.launch(
-            _WORKGROUPS,
+            self.workgroups,
             args,
             torch.cuda.current_stream(local_rows.device).cuda_stream,
             block=512,

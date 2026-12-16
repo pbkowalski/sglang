@@ -34,8 +34,8 @@ __device__ __forceinline__ uint16_t float_to_bf16(float value) {
 extern "C" __global__ void __launch_bounds__(512, 1)
 mesh_reduce_scatter_bf16_tp4(MeshSP4Args args) {
     constexpr int world = 4;
-    constexpr int workgroups = 32;
     const int wg = blockIdx.x;
+    const int workgroups = gridDim.x;
     const int tid = threadIdx.x;
     const int rank = args.rank;
     const int shard_v4 = (args.elems >> 3) / world;
@@ -119,8 +119,8 @@ mesh_reduce_scatter_bf16_tp4(MeshSP4Args args) {
 extern "C" __global__ void __launch_bounds__(512, 1)
 mesh_all_gather_bf16_tp4(MeshSP4Args args) {
     constexpr int world = 4;
-    constexpr int workgroups = 32;
     const int wg = blockIdx.x;
+    const int workgroups = gridDim.x;
     const int tid = threadIdx.x;
     const int rank = args.rank;
     const int shard_v4 = args.elems >> 3;

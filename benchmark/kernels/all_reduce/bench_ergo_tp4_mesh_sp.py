@@ -24,6 +24,7 @@ def parse_args():
     parser.add_argument("--warmup", type=int, default=10)
     parser.add_argument("--iterations", type=int, default=50)
     parser.add_argument("--reuse-iterations", type=int, default=600)
+    parser.add_argument("--workgroups", type=int, default=32)
     parser.add_argument("--required-speedup-pct", type=float, default=15.0)
     return parser.parse_args()
 
@@ -126,7 +127,11 @@ def main():
     )
 
     hidden_size = args.hidden_size
-    mesh = ErgoTp4MeshSequenceCollective(cpu_group, max(rows_list) * hidden_size)
+    mesh = ErgoTp4MeshSequenceCollective(
+        cpu_group,
+        max(rows_list) * hidden_size,
+        workgroups=args.workgroups,
+    )
     correctness_rows = 8192 if 8192 in rows_list else rows_list[0]
     correctness = check_correctness(
         mesh,
@@ -142,6 +147,7 @@ def main():
                 {
                     "type": "correctness",
                     "rows": correctness_rows,
+                    "workgroups": args.workgroups,
                     **correctness,
                 },
                 sort_keys=True,
@@ -198,6 +204,7 @@ def main():
                 "type": "timing",
                 "rows": rows,
                 "hidden_size": hidden_size,
+                "workgroups": args.workgroups,
                 "operation": operation,
                 "rccl_ms": rccl_ms,
                 "mesh_ms": mesh_ms,
@@ -215,6 +222,7 @@ def main():
     gate = {
         "type": "gate",
         "rows": correctness_rows,
+        "workgroups": args.workgroups,
         "required_speedup_pct": args.required_speedup_pct,
         "measured_speedup_pct": target["speedup_pct"],
         "pass": target["speedup_pct"] >= args.required_speedup_pct,
