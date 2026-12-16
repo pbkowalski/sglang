@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ctypes
+import logging
 from dataclasses import dataclass
 
 import torch
@@ -9,6 +10,7 @@ from sglang.kernels.jit.utils.hipcc import check_hip, hip_lib
 
 WORLD_SIZE = 4
 _EVENT_RING = 1024
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -70,6 +72,12 @@ class ErgoRCCLSeqExchange:
             (torch.cuda.Event(), torch.cuda.Event()) for _ in range(_EVENT_RING)
         ]
         self.event_index = 0
+        if group.rank_in_group == 0:
+            logger.info(
+                "Ergo RCCL micro-batch exchange: max_tokens=%d, comm_cus=%d",
+                max_tokens,
+                comm_cus,
+            )
 
     def _events(self):
         events = self.events[self.event_index]
