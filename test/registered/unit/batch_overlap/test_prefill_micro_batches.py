@@ -125,7 +125,7 @@ class TestSplitsIntoMicroBatches(CustomTestCase):
             self.assertFalse(self._splits(5999))
             self.assertTrue(self._splits(6000))
 
-    def test_rccl_mode_includes_two_max_micro_batches(self):
+    def test_mesh_mode_includes_two_max_micro_batches(self):
         with mock.patch.object(
             prefill_micro_batches,
             "_MAX_TOKENS_EXCLUSIVE",

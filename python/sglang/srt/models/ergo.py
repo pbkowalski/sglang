@@ -29,9 +29,9 @@ from sglang.kernels.ops.communication.ergo_boundary import (
     owned_rows,
     plan_for,
 )
-from sglang.kernels.ops.communication.ergo_rccl_seq_exchange import (
-    ErgoRCCLSeqExchange,
-    Pending as RCCLPending,
+from sglang.kernels.ops.communication.ergo_mesh_seq_exchange import (
+    ErgoMeshSeqExchange,
+    Pending as MeshPending,
 )
 from sglang.kernels.ops.communication.ergo_seq_exchange import (
     ErgoSeqExchange,
@@ -393,7 +393,7 @@ class _MicroBatch:
     # fp32 residual stream of this rank's rows.
     residual: torch.Tensor
     # The exchange in flight, waited by the next segment of this micro-batch.
-    pending: Optional[Union[CopyPending, RCCLPending]] = None
+    pending: Optional[Union[CopyPending, MeshPending]] = None
     # The shared expert's output on this rank's rows, before its norm.
     shared: Optional[torch.Tensor] = None
     # The last layer's output on this rank's rows.
@@ -593,7 +593,7 @@ class ErgoModel(nn.Module):
 
     @torch.no_grad()
     def build_micro_batch_kernels(
-        self, exchange: Union[ErgoSeqExchange, ErgoRCCLSeqExchange]
+        self, exchange: Union[ErgoSeqExchange, ErgoMeshSeqExchange]
     ) -> None:
         """Runs, on zeros, the kernels a split extend pass runs at every class of
         micro-batch size (each size up to MAX_MICRO_BATCH_TOKENS, rows that are and
@@ -638,7 +638,7 @@ class ErgoModel(nn.Module):
         self,
         input_ids: torch.Tensor,
         micro_batches: Sequence[tuple[ForwardBatch, AttentionBackend]],
-        exchange: Union[ErgoSeqExchange, ErgoRCCLSeqExchange],
+        exchange: Union[ErgoSeqExchange, ErgoMeshSeqExchange],
     ) -> tuple[torch.Tensor, Optional[AuxHiddenStates]]:
         """`forward` of a sequence-parallel extend pass cut into two micro-batches
         (`batch_overlap/prefill_micro_batches.py`), each a forward batch planned on
@@ -798,12 +798,11 @@ class ErgoForCausalLM(nn.Module):
         self.micro_batch_exchange = None
         if prefill_micro_batches_enabled():
             group = get_parallel().attn_tp_group
-            if envs.SGLANG_ERGO_PREFILL_RCCL_MICRO_BATCHES.get():
-                self.micro_batch_exchange = ErgoRCCLSeqExchange(
+            if envs.SGLANG_ERGO_PREFILL_MESH_MICRO_BATCHES.get():
+                self.micro_batch_exchange = ErgoMeshSeqExchange(
                     group,
                     max_tokens=MAX_MICRO_BATCH_TOKENS,
                     hidden=config.hidden_size,
-                    comm_cus=envs.SGLANG_ERGO_PREFILL_RCCL_COMM_CUS.get(),
                 )
             else:
                 self.micro_batch_exchange = ErgoSeqExchange(

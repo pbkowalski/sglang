@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-import ctypes
 import logging
 from dataclasses import dataclass
 
 import torch
-import torch.distributed as dist
 
-from sglang.kernels.jit.utils.hipcc import check_hip, hip_lib
+from sglang.kernels.ops.communication.ergo_tp4_mesh_sp import (
+    ErgoTp4MeshSequenceCollective,
+)
 
 WORLD_SIZE = 4
 _EVENT_RING = 1024
@@ -21,67 +21,31 @@ class Pending:
     source: torch.Tensor
 
 
-def _masked_stream(device: torch.device, requested_cus: int) -> torch.cuda.Stream:
-    if requested_cus <= 0 or torch.version.hip is None:
-        return torch.cuda.Stream(device=device, priority=-1)
-    device_index = (
-        device.index if device.index is not None else torch.cuda.current_device()
-    )
-    num_cus = torch.cuda.get_device_properties(device_index).multi_processor_count
-    requested_cus = min(requested_cus, num_cus)
-    selected = {int(index * num_cus / requested_cus) for index in range(requested_cus)}
-    words = (num_cus + 31) // 32
-    mask = (ctypes.c_uint32 * words)()
-    for cu in selected:
-        mask[cu // 32] |= 1 << (cu % 32)
-    hip = hip_lib()
-    hip.hipExtStreamCreateWithCUMask.argtypes = [
-        ctypes.POINTER(ctypes.c_void_p),
-        ctypes.c_uint32,
-        ctypes.POINTER(ctypes.c_uint32),
-    ]
-    hip.hipExtStreamCreateWithCUMask.restype = ctypes.c_int
-    handle = ctypes.c_void_p()
-    with torch.cuda.device(device_index):
-        check_hip(
-            hip.hipExtStreamCreateWithCUMask(ctypes.byref(handle), words, mask),
-            "hipExtStreamCreateWithCUMask",
-        )
-    return torch.cuda.ExternalStream(handle.value, device=device)
+class ErgoMeshSeqExchange:
+    """Run split Ergo sequence collectives on the TP4 32-CU mesh."""
 
-
-class ErgoRCCLSeqExchange:
-    """Run split Ergo sequence collectives on one CU-limited RCCL stream."""
-
-    def __init__(
-        self,
-        group,
-        max_tokens: int,
-        hidden: int,
-        comm_cus: int = 32,
-    ):
+    def __init__(self, group, max_tokens: int, hidden: int):
         if group.world_size != WORLD_SIZE:
-            raise ValueError(f"the RCCL sequence exchange runs on TP{WORLD_SIZE}")
+            raise ValueError(f"the mesh sequence exchange runs on TP{WORLD_SIZE}")
         if max_tokens % WORLD_SIZE:
             raise ValueError("max_tokens must be a multiple of four")
         self.max_tokens = max_tokens
         self.hidden = hidden
-        device = torch.device("cuda", torch.cuda.current_device())
-        self.device_group = dist.new_group(
-            ranks=group.ranks,
-            backend="nccl",
-            device_id=device,
+        self.mesh = ErgoTp4MeshSequenceCollective(
+            group.cpu_group,
+            max_full_elems=max_tokens * hidden,
+            workgroups=32,
         )
-        self.stream = _masked_stream(device, comm_cus)
+        device = torch.device("cuda", torch.cuda.current_device())
+        self.stream = torch.cuda.Stream(device=device, priority=-1)
         self.events = [
             (torch.cuda.Event(), torch.cuda.Event()) for _ in range(_EVENT_RING)
         ]
         self.event_index = 0
         if group.rank_in_group == 0:
             logger.info(
-                "Ergo RCCL micro-batch exchange: max_tokens=%d, comm_cus=%d",
+                "Ergo TP4 mesh micro-batch exchange: max_tokens=%d",
                 max_tokens,
-                comm_cus,
             )
 
     def _events(self):
@@ -126,9 +90,7 @@ class ErgoRCCLSeqExchange:
         return self._issue(
             partial,
             output,
-            lambda: dist.reduce_scatter_tensor(
-                output, partial, group=self.device_group
-            ),
+            lambda: self.mesh.reduce_scatter(partial, output),
         )
 
     def wait_reduce_scatter_blocks(self, pending: Pending) -> torch.Tensor:
@@ -153,9 +115,7 @@ class ErgoRCCLSeqExchange:
         return self._issue(
             local_rows,
             output,
-            lambda: dist.all_gather_into_tensor(
-                output, local_rows, group=self.device_group
-            ),
+            lambda: self.mesh.all_gather(local_rows, output),
         )
 
     def wait_all_gather(self, pending: Pending) -> torch.Tensor:
