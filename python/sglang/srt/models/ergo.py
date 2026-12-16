@@ -245,6 +245,7 @@ def _register_vr_gemm_table() -> bool:
 
 
 _PREFILL_SEQ_PARALLEL = envs.SGLANG_ERGO_PREFILL_SEQ_PARALLEL.get()
+_DISABLE_LOWB_VERIFY = envs.SGLANG_ERGO_DISABLE_LOWB_VERIFY.get()
 _PREFILL_REPLICATED_SHARED_EXPERT = (
     envs.SGLANG_ERGO_PREFILL_REPLICATED_SHARED_EXPERT.get() and _PREFILL_SEQ_PARALLEL
 )
@@ -550,7 +551,8 @@ class ErgoModel(nn.Module):
         the launches are built for the model's shapes (models/ergo_lowb_run.py),
         else None."""
         if not (
-            seq_shard is None
+            not _DISABLE_LOWB_VERIFY
+            and seq_shard is None
             and forward_batch.forward_mode.is_target_verify()
             and hidden_states.shape[0] in ergo_lowb_run.ROWS
         ):
