@@ -872,6 +872,11 @@ class ErgoForCausalLM(nn.Module):
             hidden_states, aux_hidden_states = self.model(
                 input_ids, positions, forward_batch, input_embeds
             )
+        elif isinstance(self.micro_batch_exchange, ErgoMeshSeqExchange):
+            with self.micro_batch_exchange.compute_region():
+                hidden_states, aux_hidden_states = self.model.forward_micro_batches(
+                    input_ids, micro_batches, self.micro_batch_exchange
+                )
         else:
             hidden_states, aux_hidden_states = self.model.forward_micro_batches(
                 input_ids, micro_batches, self.micro_batch_exchange

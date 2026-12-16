@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import contextlib
+import ctypes
 import logging
 from dataclasses import dataclass
 
 import torch
 
+from sglang.kernels.jit.utils.hipcc import check_hip, hip_lib
 from sglang.kernels.ops.communication.ergo_tp4_mesh_sp import (
     ErgoTp4MeshSequenceCollective,
 )
@@ -12,6 +15,31 @@ from sglang.kernels.ops.communication.ergo_tp4_mesh_sp import (
 WORLD_SIZE = 4
 _EVENT_RING = 1024
 logger = logging.getLogger(__name__)
+
+
+def _masked_stream(device: torch.device, selected_cus: list[int]):
+    device_index = (
+        device.index if device.index is not None else torch.cuda.current_device()
+    )
+    num_cus = torch.cuda.get_device_properties(device_index).multi_processor_count
+    words = (num_cus + 31) // 32
+    mask = (ctypes.c_uint32 * words)()
+    for cu in selected_cus:
+        mask[cu // 32] |= 1 << (cu % 32)
+    hip = hip_lib()
+    hip.hipExtStreamCreateWithCUMask.argtypes = [
+        ctypes.POINTER(ctypes.c_void_p),
+        ctypes.c_uint32,
+        ctypes.POINTER(ctypes.c_uint32),
+    ]
+    hip.hipExtStreamCreateWithCUMask.restype = ctypes.c_int
+    handle = ctypes.c_void_p()
+    with torch.cuda.device(device_index):
+        check_hip(
+            hip.hipExtStreamCreateWithCUMask(ctypes.byref(handle), words, mask),
+            "hipExtStreamCreateWithCUMask",
+        )
+    return torch.cuda.ExternalStream(handle.value, device=device)
 
 
 @dataclass
@@ -37,16 +65,38 @@ class ErgoMeshSeqExchange:
             workgroups=32,
         )
         device = torch.device("cuda", torch.cuda.current_device())
-        self.stream = torch.cuda.Stream(device=device, priority=-1)
+        num_cus = torch.cuda.get_device_properties(device).multi_processor_count
+        comm_cus = {int(index * num_cus / 32) for index in range(32)}
+        compute_cus = [cu for cu in range(num_cus) if cu not in comm_cus]
+        self.stream = _masked_stream(device, sorted(comm_cus))
+        self.compute_stream = _masked_stream(device, compute_cus)
         self.events = [
             (torch.cuda.Event(), torch.cuda.Event()) for _ in range(_EVENT_RING)
         ]
         self.event_index = 0
+        self.compute_events = [
+            (torch.cuda.Event(), torch.cuda.Event()) for _ in range(64)
+        ]
+        self.compute_event_index = 0
         if group.rank_in_group == 0:
             logger.info(
                 "Ergo TP4 mesh micro-batch exchange: max_tokens=%d",
                 max_tokens,
             )
+
+    @contextlib.contextmanager
+    def compute_region(self):
+        caller = torch.cuda.current_stream()
+        start, done = self.compute_events[self.compute_event_index]
+        self.compute_event_index = (self.compute_event_index + 1) % len(
+            self.compute_events
+        )
+        start.record(caller)
+        self.compute_stream.wait_event(start)
+        with torch.cuda.stream(self.compute_stream):
+            yield
+            done.record(self.compute_stream)
+        caller.wait_event(done)
 
     def _events(self):
         events = self.events[self.event_index]
