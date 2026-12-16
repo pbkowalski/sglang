@@ -28,13 +28,14 @@ from sglang.srt.utils import is_hip
 
 # Tokens of one micro-batch: a pass splits from twice the least to twice the most.
 MIN_MICRO_BATCH_TOKENS = 1152
-MAX_MICRO_BATCH_TOKENS = 4096
+_RCCL_MICRO_BATCHES = envs.SGLANG_ERGO_PREFILL_RCCL_MICRO_BATCHES.get()
+MAX_MICRO_BATCH_TOKENS = 8192 if _RCCL_MICRO_BATCHES else 4096
 # Micro-batch sizes whose kernels the model builds at load: each size class the
 # split produces (rows a multiple of 16 and not, short and long).
 MICRO_BATCH_BUILD_TOKENS = (
     1152, 1156, 1344, 1532, 1536, 1792, 2044, 2048, 2052,
     2560, 3072, 3584, 4092, 4096,
-)
+) + ((7168, 7676, 7680, 8188, 8192) if _RCCL_MICRO_BATCHES else ())
 # The copy-engine exchange the micro-batches' collectives run on is TP4.
 MICRO_BATCH_TP_SIZE = 4
 # Passes shorter than this run their FFN once over both micro-batches' rows: below
@@ -45,6 +46,7 @@ SHARED_FFN_BELOW_TOKENS = 3072
 _MIN_TOKENS = max(
     2 * MIN_MICRO_BATCH_TOKENS, envs.SGLANG_ERGO_PREFILL_SEQ_PARALLEL_MIN_TOKENS.get()
 )
+_MAX_TOKENS_EXCLUSIVE = 2 * MAX_MICRO_BATCH_TOKENS + int(_RCCL_MICRO_BATCHES)
 
 
 def prefill_micro_batches_enabled() -> bool:
@@ -67,7 +69,7 @@ def splits_into_micro_batches(forward_batch: ForwardBatch) -> bool:
         and not forward_batch.eager_mixed_as_extend
         and forward_batch.input_embeds is None
         and forward_batch.replace_embeds is None
-        and _MIN_TOKENS <= forward_batch.extend_num_tokens < 2 * MAX_MICRO_BATCH_TOKENS
+        and _MIN_TOKENS <= forward_batch.extend_num_tokens < _MAX_TOKENS_EXCLUSIVE
     )
 
 

@@ -29,9 +29,13 @@ from sglang.kernels.ops.communication.ergo_boundary import (
     owned_rows,
     plan_for,
 )
+from sglang.kernels.ops.communication.ergo_rccl_seq_exchange import (
+    ErgoRCCLSeqExchange,
+    Pending as RCCLPending,
+)
 from sglang.kernels.ops.communication.ergo_seq_exchange import (
     ErgoSeqExchange,
-    Pending,
+    Pending as CopyPending,
 )
 from sglang.kernels.ops.gemm.bf16_fp32 import linear_bf16_fp32
 from sglang.kernels.ops.gemm.splitk_bf16_gemm import warm_splitk_gemm
@@ -389,7 +393,7 @@ class _MicroBatch:
     # fp32 residual stream of this rank's rows.
     residual: torch.Tensor
     # The exchange in flight, waited by the next segment of this micro-batch.
-    pending: Optional[Pending] = None
+    pending: Optional[Union[CopyPending, RCCLPending]] = None
     # The shared expert's output on this rank's rows, before its norm.
     shared: Optional[torch.Tensor] = None
     # The last layer's output on this rank's rows.
@@ -588,7 +592,9 @@ class ErgoModel(nn.Module):
         return self.boundary
 
     @torch.no_grad()
-    def build_micro_batch_kernels(self, exchange: ErgoSeqExchange) -> None:
+    def build_micro_batch_kernels(
+        self, exchange: Union[ErgoSeqExchange, ErgoRCCLSeqExchange]
+    ) -> None:
         """Runs, on zeros, the kernels a split extend pass runs at every class of
         micro-batch size (each size up to MAX_MICRO_BATCH_TOKENS, rows that are and
         are not a multiple of 16), so that no first pass loads or compiles one while
@@ -632,7 +638,7 @@ class ErgoModel(nn.Module):
         self,
         input_ids: torch.Tensor,
         micro_batches: Sequence[tuple[ForwardBatch, AttentionBackend]],
-        exchange: ErgoSeqExchange,
+        exchange: Union[ErgoSeqExchange, ErgoRCCLSeqExchange],
     ) -> tuple[torch.Tensor, Optional[AuxHiddenStates]]:
         """`forward` of a sequence-parallel extend pass cut into two micro-batches
         (`batch_overlap/prefill_micro_batches.py`), each a forward batch planned on
@@ -789,15 +795,22 @@ class ErgoForCausalLM(nn.Module):
         # A collective (IPC and copy-engine setup) on every rank, before the KV
         # cache is sized and CUDA graphs are captured: the exchange of split
         # sequence-parallel extend passes.
-        self.micro_batch_exchange = (
-            ErgoSeqExchange(
-                get_parallel().attn_tp_group,
-                max_tokens=MAX_MICRO_BATCH_TOKENS,
-                hidden=config.hidden_size,
-            )
-            if prefill_micro_batches_enabled()
-            else None
-        )
+        self.micro_batch_exchange = None
+        if prefill_micro_batches_enabled():
+            group = get_parallel().attn_tp_group
+            if envs.SGLANG_ERGO_PREFILL_RCCL_MICRO_BATCHES.get():
+                self.micro_batch_exchange = ErgoRCCLSeqExchange(
+                    group,
+                    max_tokens=MAX_MICRO_BATCH_TOKENS,
+                    hidden=config.hidden_size,
+                    comm_cus=envs.SGLANG_ERGO_PREFILL_RCCL_COMM_CUS.get(),
+                )
+            else:
+                self.micro_batch_exchange = ErgoSeqExchange(
+                    group,
+                    max_tokens=MAX_MICRO_BATCH_TOKENS,
+                    hidden=config.hidden_size,
+                )
 
     def make_shard_accept(self) -> Optional[ergo_lowb_run.ShardAccept]:
         """For DSpark's verify: the fused sampling accept of target verifies of up to
