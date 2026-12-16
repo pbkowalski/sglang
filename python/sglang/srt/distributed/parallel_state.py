@@ -744,6 +744,14 @@ class GroupCoordinator:
                 yield graph_capture_context
 
     def all_reduce(self, input_: torch.Tensor) -> torch.Tensor:
+        from sglang.kernels.ops.communication.ergo_rccl_seq_exchange import (
+            rccl_ordered,
+        )
+
+        with rccl_ordered(input_.device):
+            return self._all_reduce_ordered(input_)
+
+    def _all_reduce_ordered(self, input_: torch.Tensor) -> torch.Tensor:
         """
         User-facing all-reduce function before we actually call the
         all-reduce operation.
@@ -1214,6 +1222,16 @@ class GroupCoordinator:
         return output
 
     def reduce_scatter_tensor(self, output: torch.Tensor, input: torch.Tensor):
+        from sglang.kernels.ops.communication.ergo_rccl_seq_exchange import (
+            rccl_ordered,
+        )
+
+        with rccl_ordered(input.device):
+            return self._reduce_scatter_tensor_ordered(output, input)
+
+    def _reduce_scatter_tensor_ordered(
+        self, output: torch.Tensor, input: torch.Tensor
+    ):
         if envs.SGLANG_ENABLE_DETERMINISTIC_INFERENCE.get():
             assert input.numel() == output.numel() * self.world_size
             # Reduction order must be independent of the receiving rank.
@@ -1389,6 +1407,16 @@ class GroupCoordinator:
         return output
 
     def _all_gather_into_tensor(self, output: torch.Tensor, input: torch.Tensor):
+        from sglang.kernels.ops.communication.ergo_rccl_seq_exchange import (
+            rccl_ordered,
+        )
+
+        with rccl_ordered(input.device):
+            return self._all_gather_into_tensor_ordered(output, input)
+
+    def _all_gather_into_tensor_ordered(
+        self, output: torch.Tensor, input: torch.Tensor
+    ):
         # Aiter custom all-gather (ROCm). Set SGLANG_USE_AITER_AG=0 to disable.
         # Aiter's should_custom_ag still owns shape/layout validation:
         # 16B alignment, weak-contiguous, supported topology, and per-rank

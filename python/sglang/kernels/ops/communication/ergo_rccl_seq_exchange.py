@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import contextlib
 import ctypes
 import logging
 from dataclasses import dataclass
@@ -11,6 +12,36 @@ from sglang.kernels.jit.utils.hipcc import check_hip, hip_lib
 WORLD_SIZE = 4
 _EVENT_RING = 1024
 logger = logging.getLogger(__name__)
+_ordered_events = {}
+_ordering_enabled = False
+
+
+@contextlib.contextmanager
+def rccl_ordered(device: torch.device):
+    if not _ordering_enabled:
+        yield
+        return
+    index = device.index if device.index is not None else torch.cuda.current_device()
+    state = _ordered_events.get(index)
+    if state is None:
+        with torch.cuda.device(index):
+            state = _ordered_events[index] = {
+                "events": [torch.cuda.Event() for _ in range(_EVENT_RING)],
+                "index": 0,
+                "last": None,
+                "stream": None,
+            }
+    stream = torch.cuda.current_stream(device)
+    if state["last"] is not None and state["stream"] != stream.cuda_stream:
+        stream.wait_event(state["last"])
+    try:
+        yield
+    finally:
+        event = state["events"][state["index"]]
+        state["index"] = (state["index"] + 1) % len(state["events"])
+        event.record(stream)
+        state["last"] = event
+        state["stream"] = stream.cuda_stream
 
 
 @dataclass
@@ -59,11 +90,13 @@ class ErgoRCCLSeqExchange:
         hidden: int,
         comm_cus: int = 32,
     ):
+        global _ordering_enabled
         if group.world_size != WORLD_SIZE:
             raise ValueError(f"the RCCL sequence exchange runs on TP{WORLD_SIZE}")
         if max_tokens % WORLD_SIZE:
             raise ValueError("max_tokens must be a multiple of four")
         self.group = group
+        _ordering_enabled = True
         self.max_tokens = max_tokens
         self.hidden = hidden
         device = torch.device("cuda", torch.cuda.current_device())
