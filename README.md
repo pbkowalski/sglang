@@ -17,6 +17,7 @@ This image adds opt-in scheduler admission diagnostics to the tested Ergo stack.
 | SGLang base | `6c383e7e85130cc1702a2050bd26aa87f5926f59` | base image |
 | AITER | `09497204a230a265b419f27965563ed5325c9562` | base image |
 | Triton | `b7ddcf86c095de79527ba3098503e73158bb94bd` | base image |
+| FlyDSL | 0.5.0 | base image |
 | sgl-amd-mono | `dafd8da538da458469284d4f11220539c2643466` | Pawel profile branch |
 | torch | 2.11.0 | base image |
 | ROCm | 10.0 | base image |
