@@ -4,8 +4,8 @@ FROM ${BASE_IMAGE}
 ARG BASE_IMAGE
 ARG BASE_SGLANG_REV=6c383e7e85130cc1702a2050bd26aa87f5926f59
 ARG SGLANG_REPO=https://github.com/pbkowalski/sglang.git
-ARG SGLANG_BRANCH=collector_261211_amazon_ergo_seq_whole_8k
-ARG SGLANG_REV=5d4a4c9285e6da46d3cdab44fc85be15b091fb8a
+ARG SGLANG_BRANCH=collector_261217_amazon_ergo_adaptive_prefill
+ARG SGLANG_REV=d3585c2ad9f6a7d98eb8c31aa6bd6861571d8f41
 ARG AITER_REV=09497204a230a265b419f27965563ed5325c9562
 ARG TRITON_REV=b7ddcf86c095de79527ba3098503e73158bb94bd
 ARG ERGO_RUNTIME_PR=https://github.com/sgl-project/sglang/pull/56107
@@ -43,6 +43,7 @@ RUN set -eux; \
     test -f /sgl-workspace/sglang/python/sglang/kernels/ops/moe/ergo_wide_experts_gfx950.py; \
     test -f /sgl-workspace/sgl-amd-mono/sgl_amd_mono/ergo/gfx950/layer.py; \
     grep -q 'ERGO_STAGE_PROFILE' /sgl-workspace/sglang/python/sglang/srt/models/ergo_lowb_run.py; \
+    grep -q 'SGLANG_PREFILL_BOOTSTRAP_CHUNK_SIZE' /sgl-workspace/sglang/python/sglang/srt/managers/scheduler.py; \
     grep -q 'AUX_KERNEL_BEGIN' /sgl-workspace/sgl-amd-mono/sgl_amd_mono/ergo/gfx950/swa_segment.py; \
     mkdir -p /etc/sglang-build; \
     { \
