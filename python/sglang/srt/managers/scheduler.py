@@ -473,6 +473,7 @@ def _prewarm_hccl_group(device, group, device_module):
 TEST_RETRACT = envs.SGLANG_TEST_RETRACT.get()
 TEST_RETRACT_INTERVAL = envs.SGLANG_TEST_RETRACT_INTERVAL.get()
 TEST_RETRACT_NO_PREFILL_BS = envs.SGLANG_TEST_RETRACT_NO_PREFILL_BS.get()
+ADMISSION_DIAG = envs.SGLANG_ADMISSION_DIAG.get()
 
 
 STEP_MAX_US = 2_000_000
@@ -1519,6 +1520,12 @@ class Scheduler(
 
     def _should_defer_prefill(self, running_batch: ScheduleBatch) -> bool:
         if self._prefill_decode_interval_remaining == 0:
+            self._log_admission_diag(
+                "prefill_decision",
+                running_batch,
+                decision="admit",
+                reason="interval_clear",
+            )
             return False
 
         # A small running batch admits prefill every round so it can grow;
@@ -1531,10 +1538,78 @@ class Scheduler(
             nothing_decodes and not self.require_mlp_sync
         ):
             self._prefill_decode_interval_remaining = 0
+            self._log_admission_diag(
+                "prefill_decision",
+                running_batch,
+                decision="admit",
+                reason="batch_below_min",
+            )
             return False
 
         self._prefill_decode_interval_remaining -= 1
+        self._log_admission_diag(
+            "prefill_decision",
+            running_batch,
+            decision="defer",
+            reason="interval_active",
+        )
         return True
+
+    def _log_admission_diag(self, event: str, batch: ScheduleBatch, **fields) -> None:
+        if (
+            not ADMISSION_DIAG
+            or get_parallel().attn_tp_rank != 0
+            or get_parallel().attn_cp_rank != 0
+        ):
+            return
+        allocator = self.token_to_kv_pool_allocator
+        mode = batch.forward_mode
+        prefill = (
+            batch.num_prefill_rows()
+            if mode is not None and mode.is_extend_without_speculative()
+            else 0
+        )
+        decode = (
+            batch.batch_size()
+            if mode is not None and mode.is_decode()
+            else len(batch.decoding_reqs or ())
+        )
+        verify = (
+            batch.batch_size()
+            if mode is not None
+            and (
+                mode.is_target_verify()
+                or (mode.is_decode() and not self.spec_algorithm.is_none())
+            )
+            else 0
+        )
+        values = {
+            "event": event,
+            "forward": self.forward_ct,
+            "mode": mode.name if mode is not None else "NONE",
+            "running": batch.batch_size(),
+            "waiting": len(self.waiting_queue),
+            "prefill": prefill,
+            "decode": decode,
+            "verify": verify,
+            "interval_remaining": self._prefill_decode_interval_remaining,
+            "kv_available": allocator.available_size(),
+            **fields,
+        }
+        for name, method in (
+            ("full_available", "full_available_size"),
+            ("swa_available", "swa_available_size"),
+        ):
+            fn = getattr(allocator, method, None)
+            if fn is not None:
+                try:
+                    values[name] = fn()
+                except AttributeError:
+                    pass
+        logger.info(
+            "admission_diag %s",
+            " ".join(f"{key}={value}" for key, value in values.items()),
+        )
 
     def _negotiate_prefill_delayer_while_deferring(self) -> None:
         # A DP peer below prefill_decode_interval_min_bs does not defer and runs
@@ -5241,6 +5316,7 @@ class Scheduler(
         else:
             new_batch.decoding_reqs = None
 
+        self._log_admission_diag("prefill_ready", new_batch)
         return new_batch, running_batch
 
     def can_schedule_lora_req(
@@ -5416,7 +5492,14 @@ class Scheduler(
         if self.uocr_runtime is not None:
             # Retained document windows yield to running requests before retraction.
             self.uocr_runtime.free_for_decode(batch)
-        kv_full_retract_flag = not batch.check_decode_mem()
+        decode_mem_ok = batch.check_decode_mem()
+        kv_full_retract_flag = not decode_mem_ok
+        self._log_admission_diag(
+            "decode_capacity",
+            batch,
+            capacity_ok=decode_mem_ok,
+            tokens_required=batch.new_tokens_required_next_decode(),
+        )
         if kv_full_retract_flag and finishing_reqs:
             # The queued result frees the finishing requests' KV at the end of
             # this step; decode the rest next step instead of retracting them.
@@ -5440,6 +5523,12 @@ class Scheduler(
             )
             retracted_reqs, new_token_ratio, reqs_to_abort = batch.retract_decode(
                 self.request_retirer
+            )
+            self._log_admission_diag(
+                "decode_retract",
+                batch,
+                retracted=len(retracted_reqs),
+                aborted=len(reqs_to_abort),
             )
             new_available_tokens = self.token_to_kv_pool_allocator.available_size()
             new_token_gained = new_available_tokens - old_available_tokens
@@ -5492,6 +5581,7 @@ class Scheduler(
 
         # Update batch tensors
         batch.prepare_for_decode()
+        self._log_admission_diag("decode_ready", batch)
         return batch
 
     def record_batch_in_overlap(self, batch: ScheduleBatch):
