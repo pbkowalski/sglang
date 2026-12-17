@@ -1562,6 +1562,8 @@ class Scheduler(
             or get_parallel().attn_cp_rank != 0
         ):
             return
+        if event == "prefill_decision" and batch.is_empty() and not self.waiting_queue:
+            return
         allocator = self.token_to_kv_pool_allocator
         mode = batch.forward_mode
         prefill = (
