@@ -555,6 +555,8 @@ class Envs:
     SGLANG_TRACE_QWEN_MOE_DEEPEP_E2E = EnvBool(False)
     SGLANG_DEEPEP_V2_TRACE_CONTIG = EnvBool(False)
     SGLANG_DEEPEP_V2_TRACE_MASKED = EnvBool(False)
+    SGLANG_PREFILL_BOOTSTRAP_CHUNK_SIZE = EnvInt(0)
+    SGLANG_PREFILL_BOOTSTRAP_MAX_RUNNING_REQUESTS = EnvInt(0)
 
     # ===================================================================
     # Debugging and invariant checks

@@ -1491,11 +1491,56 @@ class Scheduler(
             self.chunked_prefill_size = None
         elif self.chunked_prefill_size is not None and self.chunked_prefill_size <= 0:
             self.chunked_prefill_size = None
+        self.prefill_bootstrap_chunk_size = (
+            envs.SGLANG_PREFILL_BOOTSTRAP_CHUNK_SIZE.get()
+        )
+        self.prefill_bootstrap_max_running_requests = (
+            envs.SGLANG_PREFILL_BOOTSTRAP_MAX_RUNNING_REQUESTS.get()
+        )
+        if bool(self.prefill_bootstrap_chunk_size) != bool(
+            self.prefill_bootstrap_max_running_requests
+        ):
+            raise ValueError(
+                "Set both SGLANG_PREFILL_BOOTSTRAP_CHUNK_SIZE and "
+                "SGLANG_PREFILL_BOOTSTRAP_MAX_RUNNING_REQUESTS"
+            )
+        if self.prefill_bootstrap_chunk_size and (
+            self.chunked_prefill_size is None
+            or self.prefill_bootstrap_chunk_size < self.chunked_prefill_size
+        ):
+            raise ValueError(
+                "SGLANG_PREFILL_BOOTSTRAP_CHUNK_SIZE must be at least "
+                "--chunked-prefill-size"
+            )
+        if self.prefill_bootstrap_chunk_size:
+            logger.info(
+                "Prefill bootstrap: chunk_size=%s below running_requests=%s",
+                self.prefill_bootstrap_chunk_size,
+                self.prefill_bootstrap_max_running_requests,
+            )
         self.chunked_reqs = IndexedReqList(ListKind.CHUNKED, abort=self._abort_chunked)
         self._pending_chunked_abort_req = None
         self.is_mixed_chunk = (
             self.chunked_prefill_size is not None and get_schedule().enable_mixed_chunk
         )
+
+    def _prefill_bootstrap_limits(
+        self,
+        running_bs: int,
+        chunked_prefill_size: Optional[int],
+        max_prefill_tokens: int,
+    ) -> Tuple[Optional[int], int]:
+        if (
+            self.prefill_bootstrap_chunk_size
+            and running_bs < self.prefill_bootstrap_max_running_requests
+        ):
+            chunked_prefill_size = max(
+                chunked_prefill_size or 0, self.prefill_bootstrap_chunk_size
+            )
+            max_prefill_tokens = max(
+                max_prefill_tokens, self.prefill_bootstrap_chunk_size
+            )
+        return chunked_prefill_size, max_prefill_tokens
 
     def maybe_init_dynamic_chunk_sizer(self) -> None:
         """Profile a PP prefill latency model that sizes chunks per stage."""
@@ -4866,6 +4911,9 @@ class Scheduler(
             if dynamic_size is not None:
                 chunked_prefill_size = dynamic_size
         max_prefill_tokens = self.max_prefill_tokens
+        chunked_prefill_size, max_prefill_tokens = self._prefill_bootstrap_limits(
+            running_bs, chunked_prefill_size, max_prefill_tokens
+        )
         num_mixed_decode_tokens = running_bs if self.is_mixed_chunk else 0
         token_budget = self.policy.prefill_token_budget(
             page_size=self.page_size, align=self.truncation_align_size

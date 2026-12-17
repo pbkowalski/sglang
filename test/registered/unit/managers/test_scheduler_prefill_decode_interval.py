@@ -59,6 +59,32 @@ def _make_running_batch(batch_size: int, *, prefill_only: bool = False):
     )
 
 
+class TestPrefillBootstrapLimits(unittest.TestCase):
+    def test_bootstrap_uses_large_chunk_only_below_running_threshold(self):
+        scheduler = Scheduler.__new__(Scheduler)
+        scheduler.prefill_bootstrap_chunk_size = 32768
+        scheduler.prefill_bootstrap_max_running_requests = 8
+
+        self.assertEqual(
+            scheduler._prefill_bootstrap_limits(7, 16384, 16384),
+            (32768, 32768),
+        )
+        self.assertEqual(
+            scheduler._prefill_bootstrap_limits(8, 16384, 16384),
+            (16384, 16384),
+        )
+
+    def test_disabled_bootstrap_keeps_static_limits(self):
+        scheduler = Scheduler.__new__(Scheduler)
+        scheduler.prefill_bootstrap_chunk_size = 0
+        scheduler.prefill_bootstrap_max_running_requests = 0
+
+        self.assertEqual(
+            scheduler._prefill_bootstrap_limits(0, 16384, 16384),
+            (16384, 16384),
+        )
+
+
 class TestPrefillDecodeIntervalMinBs(unittest.TestCase):
     def test_large_running_batch_defers_prefill(self):
         scheduler = _make_scheduler(interval=2, min_bs=8)
