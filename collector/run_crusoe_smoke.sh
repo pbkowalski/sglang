@@ -58,8 +58,10 @@ elif [[ "$mode" == prepare-feature || "$mode" == feature ]]; then
     [[ "$arm" =~ ^(250k|500k|900k|chat)$ ]]
     cfg="feature-$job-$arm.yaml"
     if [[ "$mode" == prepare-feature ]]; then
-        image=amdsiloai/sglang-private:collector_261218_nemochonk_mi355x@sha256:1ac328c44c6250262172a7ad60b5f0c003991d72728577c8ca728fa5fd7e3b4e
-        docker image inspect "$image" >/dev/null
+        image=nemochonk-sglang:9092294fe2
+        published=amdsiloai/sglang-private@sha256:1ac328c44c6250262172a7ad60b5f0c003991d72728577c8ca728fa5fd7e3b4e
+        [[ "$(docker image inspect --format '{{.Id}}' "$image")" == \
+           "$(docker image inspect --format '{{.Id}}' "$published")" ]]
         docker run --rm -v "$repo/collector:/recipe:ro" -v "$cache:/cache:ro" \
             "$image" python3 /recipe/itt_feature_checks.py \
             "$arm" "/cache/$model/$snapshot/tekken.json" --image "$image" \
