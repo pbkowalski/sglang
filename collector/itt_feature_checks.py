@@ -91,7 +91,7 @@ def main():
             "500k-chat",
             "900k",
             "900k-bf16",
-            "900k-chat",
+            "900k-bf16-chat",
             "chat",
         ),
     )
@@ -102,8 +102,8 @@ def main():
     config = yaml.safe_load(Path(__file__).with_name("itt_smoke.yaml").read_text())
     reporting = config["reporting"]["args"]
     reporting.pop("tags", None)
-    bf16 = args.arm.endswith("-bf16")
-    stage = f"bf16-{args.arm.removesuffix('-bf16')}" if bf16 else f"fp8-{args.arm}"
+    bf16 = "-bf16" in args.arm
+    stage = f"bf16-{args.arm.replace('-bf16', '')}" if bf16 else f"fp8-{args.arm}"
     if args.arm == "500k-vllm":
         stage = "vllm-bf16-500k"
     reporting["run_name"] = f"nemochonk-flash-gfx950-tp4-{stage}"

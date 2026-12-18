@@ -57,7 +57,7 @@ if [[ "$mode" == prepare-eval || "$mode" == eval ]]; then
     if [[ "$mode" == prepare-eval ]]; then exit; fi
 elif [[ "$mode" == prepare-feature || "$mode" == feature ]]; then
     arm=${2:?Select a retrieval or chat check}
-    [[ "$arm" =~ ^(250k|500k(-bf16|-vllm|-chat)?|900k(-bf16|-chat)?|chat)$ ]]
+    [[ "$arm" =~ ^(250k|500k(-bf16|-vllm|-chat)?|900k(-bf16(-chat)?)?|chat)$ ]]
     cfg="feature-$job-$arm.yaml"
     if [[ "$mode" == prepare-feature ]]; then
         image=nemochonk-sglang:9092294fe2
