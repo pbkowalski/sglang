@@ -15,27 +15,41 @@ shopt -s nullglob
 weights=("$cache/$model/$snapshot/"*.safetensors)
 [[ ${#weights[@]} == 13 && -r "$cache/$model/$snapshot/tekken.json" ]]
 
+mkdir -p "$root/logs"
+mode=${1:-smoke}
+cfgs=("/app/repos/${repo##*/}/collector/itt_smoke.yaml")
+if [[ "$mode" == prepare ]]; then
+    image=amdsiloai/sglang-private:collector_261218_nemochonk_mi355x
+    docker image inspect nemochonk-vllm-ref:3d4a8818 >/dev/null
+    for arm in sglang vllm; do
+        cfg="$root/logs/eager-$job-$arm.yaml"
+        docker run --rm -v "$repo/collector:/recipe:ro" -v "$cache:/cache:ro" \
+            "$image" python3 /recipe/itt_eager_compare.py \
+            "$arm" "/cache/$model/$snapshot/tekken.json" > "$cfg.tmp"
+        mv "$cfg.tmp" "$cfg"
+        printf 'ITT config: %s\n' "$cfg"
+    done
+    rocm-smi --showmeminfo vram --showpids
+    exit
+elif [[ "$mode" == compare ]]; then
+    arms=("${@:2}")
+    if [[ ${#arms[@]} == 0 ]]; then arms=(sglang vllm); fi
+    cfgs=()
+    for arm in "${arms[@]}"; do
+        [[ "$arm" == sglang || "$arm" == vllm ]]
+        cfg="eager-$job-$arm.yaml"
+        [[ -s "$root/logs/$cfg" ]]
+        cfgs+=("/app/repos/logs/$cfg")
+    done
+else
+    [[ "$mode" == smoke ]]
+fi
+
 pids=$(rocm-smi --showpids)
 printf '%s\n' "$pids"
 [[ "$pids" == *"No KFD PIDs currently running"* ]]
 [[ -z "$(ss -H -ltn 'sport = :18080')" ]]
 docker inspect --format '{{.State.Running}}' "$ct" | awk '$0=="true"{yes=1} END{exit !yes}'
-
-mkdir -p "$root/logs"
-mode=${1:-smoke}
-cfgs=("/app/repos/${repo##*/}/collector/itt_smoke.yaml")
-if [[ "$mode" == compare ]]; then
-    image=amdsiloai/sglang-private:collector_261218_nemochonk_mi355x
-    docker image inspect nemochonk-vllm-ref:3d4a8818 >/dev/null
-    cfgs=()
-    for arm in sglang vllm; do
-        cfg="eager-$job-$arm.yaml"
-        docker run --rm -v "$repo/collector:/recipe:ro" -v "$cache:/cache:ro" \
-            "$image" python3 /recipe/itt_eager_compare.py \
-            "$arm" "/cache/$model/$snapshot/tekken.json" > "$root/logs/$cfg"
-        cfgs+=("/app/repos/logs/$cfg")
-    done
-fi
 
 log="$root/logs/$mode-$job-$(date -u +%Y%m%dT%H%M%SZ).log"
 nohup bash -c '
