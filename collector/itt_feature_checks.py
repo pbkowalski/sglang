@@ -6,7 +6,6 @@ import io
 from pathlib import Path
 
 import yaml
-from itt_eager_compare import use_vllm_reference
 
 
 def long_prompt(tokenizer, budget):
@@ -87,8 +86,6 @@ def main():
             "250k",
             "500k",
             "500k-bf16",
-            "500k-vllm",
-            "500k-chat",
             "900k",
             "900k-bf16",
             "900k-bf16-chat",
@@ -104,8 +101,6 @@ def main():
     reporting.pop("tags", None)
     bf16 = "-bf16" in args.arm
     stage = f"bf16-{args.arm.replace('-bf16', '')}" if bf16 else f"fp8-{args.arm}"
-    if args.arm == "500k-vllm":
-        stage = "vllm-bf16-500k"
     reporting["run_name"] = f"nemochonk-flash-gfx950-tp4-{stage}"
     server = config["server"]["args"]
     server["image"] = args.image
@@ -160,33 +155,6 @@ def main():
                     },
                     timeout=7200,
                 )
-            ]
-        elif args.arm == "500k-vllm":
-            use_vllm_reference(server)
-            warmup["args"].update(
-                url=endpoint + "/v1/completions",
-                json={
-                    "model": flags["model"],
-                    "prompt": "The capital of Finland is",
-                    "temperature": 0,
-                    "max_tokens": 8,
-                    "seed": flags["random-seed"],
-                },
-            )
-            measured = [
-                request(
-                    "/v1/completions",
-                    {
-                        "model": flags["model"],
-                        "prompt": text,
-                        "add_special_tokens": True,
-                        "temperature": 0,
-                        "max_tokens": 16,
-                        "seed": flags["random-seed"],
-                        "logprobs": 5,
-                    },
-                    timeout=7200,
-                ),
             ]
         else:
             payload = {

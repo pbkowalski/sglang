@@ -8,34 +8,6 @@ import yaml
 from mistral_common.tokens.tokenizers.mistral import MistralTokenizer
 
 
-def use_vllm_reference(server):
-    flags = server["args"]
-    model, revision = flags["model"], flags["revision"]
-    server.update(
-        image="nemochonk-vllm-ref:3d4a8818",
-        command=f"vllm.entrypoints.cli.main serve {model}",
-        args={
-            "revision": revision,
-            "tokenizer-revision": revision,
-            "tokenizer-mode": "mistral",
-            "config-format": "mistral",
-            "load-format": "mistral",
-            "safetensors-load-strategy": "eager",
-            "host": flags["host"],
-            "port": flags["port"],
-            "tensor-parallel-size": flags["tensor-parallel-size"],
-            "seed": flags["random-seed"],
-            "max-model-len": flags["context-length"],
-            "max-num-seqs": flags["max-running-requests"],
-            "max-num-batched-tokens": flags["chunked-prefill-size"],
-            "enable-chunked-prefill": True,
-            "kv-cache-dtype": "bfloat16",
-            "enforce-eager": True,
-        },
-        environment={"HF_HUB_OFFLINE": "1", "VLLM_ROCM_USE_AITER": "1"},
-    )
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -80,7 +52,29 @@ def main():
             )
     elif args.arm == "vllm":
         reporting["args"].pop("tags")
-        use_vllm_reference(server)
+        server.update(
+            image="nemochonk-vllm-ref:3d4a8818",
+            command=f"vllm.entrypoints.cli.main serve {model}",
+            args={
+                "revision": revision,
+                "tokenizer-revision": revision,
+                "tokenizer-mode": "mistral",
+                "config-format": "mistral",
+                "load-format": "mistral",
+                "safetensors-load-strategy": "eager",
+                "host": flags["host"],
+                "port": port,
+                "tensor-parallel-size": flags["tensor-parallel-size"],
+                "seed": flags["random-seed"],
+                "max-model-len": flags["context-length"],
+                "max-num-seqs": flags["max-running-requests"],
+                "max-num-batched-tokens": flags["chunked-prefill-size"],
+                "enable-chunked-prefill": True,
+                "kv-cache-dtype": "bfloat16",
+                "enforce-eager": True,
+            },
+            environment={"HF_HUB_OFFLINE": "1", "VLLM_ROCM_USE_AITER": "1"},
+        )
     if args.image:
         server["image"] = args.image
     if args.gsm8k:

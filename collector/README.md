@@ -16,9 +16,18 @@ The [FP8 decode graph run](https://adb-4032599967441609.9.azuredatabricks.net/ml
 The graph run matches the [FP8 eager run](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/3983878689942479/runs/92ede2e7605647ffbaefab74c4b3cbd3) for all 16 output tokens and their log probabilities.
 The image does not contain the MTP port.
 
+The [chat check](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/3983878689942479/runs/c330d67cd2b046efae2b1a0bfb51ec3b) verifies a Pixtral image, a separate reasoning response, and a streamed tool call.
+The [250K retrieval check](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/3983878689942479/runs/c12b64794c1745dbb0df64b4f3829a72) returns the expected code on both requests.
+The second request reuses 249,984 prefix tokens.
+At 499,996 tokens, [FP8 K/V](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/3983878689942479/runs/7b6bad62b58b4cc185d287e921cf83b0) emits EOS without an answer.
+[BF16 K/V](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/3983878689942479/runs/ff026f12bb894786bbe1f0def5125367) returns the code on the same prompt and image.
+The [900K BF16 raw request](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/3983878689942479/runs/9bb23f80fc444d8bb7223e69bbccf2ea) processes 899,992 tokens and emits EOS without an answer.
+The [900K BF16 chat request](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/3983878689942479/runs/5f8c692098d541f5ad1bcf58f9493ca8) returns the code at 900,004 tokens. Use native chat for this workload.
+
 The [experimental MTP run](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/3983878689942479/runs/59c2707366b34f7eafca3cb51060640a) uses `e700b25809`.
 It uses FP8 target K/V and BF16 draft K/V. Both output token sequences match FP8 eager.
 The server log shows zero, partial, and full draft acceptance. This check does not establish accuracy.
+Set `SGLANG_REV=e700b258097dcde772eb95501811c33c2370f7e1` to build the experimental image. Keep the published image tag unchanged.
 
 | Input | Pin |
 | --- | --- |
@@ -66,3 +75,16 @@ python3 collector/itt_eager_compare.py vllm /path/to/tekken.json > itt_eager_vll
 Both configs use the same Databricks experiment as the smoke config.
 Both configs use BF16 attention K/V and disable graphs and MTP.
 The measured request batches one short prompt with one prompt over 2,048 tokens.
+
+## Check chat and long context
+
+1. Pull the published image by digest.
+2. Verify that the local ITT tag has the same image ID as the digest.
+3. Generate an ITT config with [itt_feature_checks.py](itt_feature_checks.py).
+4. Select `chat`, `250k`, `500k-bf16`, `900k-bf16`, or `900k-bf16-chat`.
+5. Run the config with ITT. Check the request results and Docker server log in MLflow.
+
+The chat config uses the `mistral` reasoning and tool parsers.
+Run [check_streamed_tool.py](check_streamed_tool.py) while the chat server runs.
+The `250k` config uses FP8 K/V. Use BF16 K/V for the longer retrieval checks.
+Each retrieval config checks one synthetic code in the middle of the prompt.
