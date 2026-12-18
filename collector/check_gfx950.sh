@@ -18,4 +18,5 @@ PY
 python3 -m pytest -q \
     test/manual/test_nemotron_shortcut_gdp_rocm.py \
     test/manual/layers/moe/test_mistral5_mxfp4_gfx950.py \
-    test/registered/kernels/ops/attention/test_sparse_mqa_gfx950.py
+    test/registered/kernels/ops/attention/test_sparse_mqa_gfx950.py \
+    test/registered/unit/multimodal/test_mistral3_bare_tekken_processor.py
