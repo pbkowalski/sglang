@@ -22,13 +22,33 @@ printf '%s\n' "$pids"
 docker inspect --format '{{.State.Running}}' "$ct" | awk '$0=="true"{yes=1} END{exit !yes}'
 
 mkdir -p "$root/logs"
-log="$root/logs/smoke-$job-$(date -u +%Y%m%dT%H%M%SZ).log"
+mode=${1:-smoke}
+cfgs=("/app/repos/${repo##*/}/collector/itt_smoke.yaml")
+if [[ "$mode" == compare ]]; then
+    image=amdsiloai/sglang-private:collector_261218_nemochonk_mi355x
+    docker image inspect nemochonk-vllm-ref:3d4a8818 >/dev/null
+    cfgs=()
+    for arm in sglang vllm; do
+        cfg="eager-$job-$arm.yaml"
+        docker run --rm -v "$repo/collector:/recipe:ro" -v "$cache:/cache:ro" \
+            "$image" python3 /recipe/itt_eager_compare.py \
+            "$arm" "/cache/$model/$snapshot/tekken.json" > "$root/logs/$cfg"
+        cfgs+=("/app/repos/logs/$cfg")
+    done
+fi
+
+log="$root/logs/$mode-$job-$(date -u +%Y%m%dT%H%M%SZ).log"
 nohup bash -c '
-    docker exec -e "HOST_HF_HUB_CACHE=$1" -e MLFLOW_ENABLE_DB_SDK=false "$2" \
-        inference-testing -c "$3"
-    rc=$?
-    printf "\nITT exit: %s\n" "$rc"
-    exit "$rc"
-' _ "$cache" "$ct" "/app/repos/${repo##*/}/collector/itt_smoke.yaml" \
+    export HOST_HF_HUB_CACHE=$1
+    ct=$2
+    shift 2
+    for cfg; do
+        docker exec -e HOST_HF_HUB_CACHE -e MLFLOW_ENABLE_DB_SDK=false "$ct" \
+            inference-testing -c "$cfg"
+        rc=$?
+        printf "\nITT exit: %s\n" "$rc"
+        [[ "$rc" == 0 ]] || exit "$rc"
+    done
+' _ "$cache" "$ct" "${cfgs[@]}" \
     > "$log" 2>&1 < /dev/null &
 printf 'ITT PID: %s\nITT log: %s\n' "$!" "$log"
