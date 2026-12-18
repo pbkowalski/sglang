@@ -30,3 +30,23 @@ Set `HOST_HF_HUB_CACHE` to the cache that has the pinned checkpoint.
 The smoke config uses the Databricks experiment `/mistralai--NemoChonk-Flash-422B-A24B-Preview_sgl`.
 Check the run status, request results and Docker server log in MLflow.
 Record the tested image digest and the MLflow run links after the test.
+
+## Compare eager text
+
+1. Build the vLLM reference image on the same node.
+2. Generate each ITT config with the `tekken.json` file from the pinned checkpoint.
+3. Run each config with ITT on the same four MI355X GPUs.
+4. Check the experiment for both runs.
+5. Check `config.yaml`, `commands.txt`, the server log and `benchmark_results/` in both runs.
+6. Compare the output text, the prompt token counts and the token log probabilities.
+
+```bash
+docker build --network=host -f collector/vllm.Dockerfile \
+  -t nemochonk-vllm-ref:3d4a8818 collector
+python3 collector/itt_eager_compare.py sglang /path/to/tekken.json > itt_eager_sglang.yaml
+python3 collector/itt_eager_compare.py vllm /path/to/tekken.json > itt_eager_vllm.yaml
+```
+
+Both configs use the same Databricks experiment as the smoke config.
+Both configs use BF16 attention K/V and disable graphs and MTP.
+The measured request batches one short prompt with one prompt over 2,048 tokens.

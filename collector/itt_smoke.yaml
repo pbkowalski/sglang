@@ -4,8 +4,8 @@ reporting:
     uri: databricks
     experiment_name: /mistralai--NemoChonk-Flash-422B-A24B-Preview_sgl
     run_name: nemochonk-flash-gfx950-tp4-eager-smoke
-  tags:
-    sglang_branch: collector_261218_nemochonk_mi355x
+    tags:
+      sglang_branch: collector_261218_nemochonk_mi355x
 
 server:
   type: docker
