@@ -18,7 +18,7 @@ pytestmark = pytest.mark.skipif(
 H, K, V = 3, 128, 64
 
 
-def _reference(query, key, value, a_log, dt_bias, a, b, state):
+def _reference(query, key, value, a_log, dt_bias, a, b, state, decay_floor):
     """Apply decay once, then the rank-one updates, then read the output."""
 
     def normalize(x):
@@ -27,7 +27,10 @@ def _reference(query, key, value, a_log, dt_bias, a, b, state):
 
     query = normalize(query) / K**0.5
     key = normalize(key)
-    decay = (-a_log.exp() * F.softplus(a.float() + dt_bias)).exp()
+    log_decay = -a_log.exp() * F.softplus(a.float() + dt_bias)
+    if decay_floor is not None:
+        log_decay = log_decay.maximum(torch.full_like(log_decay, decay_floor))
+    decay = log_decay.exp()
     beta = b.float().sigmoid().reshape_as(key[..., 0])
     output = []
     for t in range(query.shape[0]):
@@ -66,6 +69,7 @@ def test_gdp_rocm_chunked_prefill_then_decode(updates):
 
     a_log = randn(H, dtype=torch.float32) * 0.5
     dt_bias = randn(H, dtype=torch.float32) - 2
+    decay_floor = -20.0 if updates == 3 else None
     storage = randn(10, 2, H, V, K, dtype=torch.float32) * 0.05
     pool = storage[:, 0]  # Envelope-strided live pool. The other lane must not change.
     pool[2].zero_()  # A fresh request in the first prefill.
@@ -79,14 +83,23 @@ def test_gdp_rocm_chunked_prefill_then_decode(updates):
         k = randn(tokens, updates, H, K)
         v = randn(tokens, updates, H, V)
         a = randn(tokens, H)
+        if decay_floor is not None:
+            a[0].fill_(100)
         b = randn(tokens, updates * H)
         mixed = torch.cat([x.flatten(1) for x in (v, k, q)], dim=1)
         query, key, value = gdp_split_conv_output(
             mixed, num_householder=updates, num_heads=H, head_k_dim=K, head_v_dim=V
         )
         log_decay, beta = _gdp_log_gates(
-            A_log=a_log, dt_bias=dt_bias, a=a, b=b, num_householder=updates
+            A_log=a_log,
+            dt_bias=dt_bias,
+            a=a,
+            b=b,
+            num_householder=updates,
+            decay_lower_bound=decay_floor,
         )
+        if decay_floor is not None:
+            assert torch.all(log_decay[0] == decay_floor)
         starts = list(accumulate(lens, initial=0))
         slot_tensor = torch.tensor(slots, device=device, dtype=torch.int32)
         if decode:
@@ -121,6 +134,7 @@ def test_gdp_rocm_chunked_prefill_then_decode(updates):
                 a[s:e],
                 b[s:e],
                 expected_pool[slot],
+                decay_floor,
             )
             _assert_close(out[s:e], ref)
             _assert_close(pool[slot], state)

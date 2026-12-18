@@ -75,11 +75,17 @@ def gdp_gates(
     a: torch.Tensor,
     b: torch.Tensor,
     num_householder: int,
+    decay_lower_bound: float | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Linear-space decay alpha ``[T, H]`` and post-sigmoid beta ``[T * n, H]``,
     both FP32, matching the HF reference's FP32 gate math."""
     log_alpha, beta = _gdp_log_gates(
-        A_log=A_log, dt_bias=dt_bias, a=a, b=b, num_householder=num_householder
+        A_log=A_log,
+        dt_bias=dt_bias,
+        a=a,
+        b=b,
+        num_householder=num_householder,
+        decay_lower_bound=decay_lower_bound,
     )
     return log_alpha.exp(), beta
 
@@ -91,8 +97,11 @@ def _gdp_log_gates(
     a: torch.Tensor,
     b: torch.Tensor,
     num_householder: int,
+    decay_lower_bound: float | None = None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     log_alpha = -A_log.float().exp() * F.softplus(a.float() + dt_bias.float())
+    if decay_lower_bound is not None:
+        log_alpha = log_alpha.clamp_min(decay_lower_bound)
     beta = b.float().sigmoid().reshape(-1, A_log.shape[0])
     assert beta.shape[0] == a.shape[0] * num_householder
     return log_alpha, beta
@@ -326,6 +335,8 @@ class GDPAttnBackend(MambaAttnBackendBase):
         super().__init__(model_runner)
         text_config = model_runner.model_config.hf_text_config
         self.num_householder = text_config.gdp_num_householder
+        clamp = getattr(text_config, "gdp_g_clamp_value", None)
+        self.decay_lower_bound = None if clamp is None else -clamp
         self.conv_states_shape = self.state_pool.mamba_cache.conv[0].shape
         self.prefill_backend = _gdp_prefill_backend(torch.device(self.device))
         if (
@@ -427,6 +438,7 @@ class GDPAttnBackend(MambaAttnBackendBase):
                 a=a,
                 b=b,
                 num_householder=self.num_householder,
+                decay_lower_bound=self.decay_lower_bound,
             )
             out = gdp_decode_fla(
                 query, key, value, log_decay, beta, ssm_states, cache_indices
@@ -489,13 +501,15 @@ class GDPAttnBackend(MambaAttnBackendBase):
             seq_lens_cpu=forward_batch.extend_seq_lens_cpu,
         ).transpose(0, 1)[: mixed_qkv.shape[0]]
         query, key, value = gdp_split_conv_output(mixed, **self._layer_dims(layer))
-        gate_fn = _gdp_log_gates if self.prefill_backend == "fla" else gdp_gates
+        use_fla = self.prefill_backend == "fla"
+        gate_fn = _gdp_log_gates if use_fla else gdp_gates
         decay, beta = gate_fn(
             A_log=layer.A_log,
             dt_bias=layer.dt_bias,
             a=a,
             b=b,
             num_householder=self.num_householder,
+            decay_lower_bound=self.decay_lower_bound if use_fla else None,
         )
         if plan is not None and plan.pre_src is not None:
             ssm_states[plan.pre_dst] = ssm_states[plan.pre_src]
