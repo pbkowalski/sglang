@@ -115,3 +115,9 @@ nohup bash -c '
 ' _ "$cache" "$ct" "${cfgs[@]}" \
     > "$log" 2>&1 < /dev/null &
 printf 'ITT PID: %s\nITT log: %s\n' "$!" "$log"
+if [[ "$mode" == feature && "$arm" == chat ]]; then
+    nohup docker run --rm --network host --entrypoint python3 \
+        -v "$repo/collector:/recipe:ro" nemochonk-sglang:9092294fe2 \
+        /recipe/check_streamed_tool.py > "${log%.log}-stream.log" 2>&1 < /dev/null &
+    printf 'SSE log: %s\n' "${log%.log}-stream.log"
+fi
