@@ -152,8 +152,7 @@ class SparseMqaAttnBackend(AttentionBackend):
         pass
 
     def init_cuda_graph_state(self, max_bs: int, max_num_tokens: int):
-        if self.kernels == "gfx950":
-            raise NotImplementedError("Sparse MQA on gfx950 requires eager mode.")
+        pass
 
     def get_cuda_graph_seq_len_fill_value(self):
         return 1
@@ -275,7 +274,13 @@ class SparseMqaAttnBackend(AttentionBackend):
 
             seq_lens_cpu = forward_batch.seq_lens_cpu
             width = self.score_width
-            if seq_lens_cpu is not None and seq_lens_cpu.numel():
+            # Replay can see longer sequences than capture. A fixed width
+            # covers those lengths; topk_slots bounds the per-chunk score buffer.
+            if (
+                seq_lens_cpu is not None
+                and seq_lens_cpu.numel()
+                and not torch.cuda.is_current_stream_capturing()
+            ):
                 width = -(-int(seq_lens_cpu.max()) // INDEX_PAGE) * INDEX_PAGE
             page_table = (
                 self.req_to_token[:, :width:INDEX_PAGE][forward_batch.req_pool_indices]

@@ -355,9 +355,13 @@ class GDPAttnBackend(MambaAttnBackendBase):
     def init_forward_metadata_out_graph(
         self, forward_batch: ForwardBatch, in_capture: bool = False
     ):
-        if in_capture and self.prefill_backend == "fla":
+        if (
+            in_capture
+            and self.prefill_backend == "fla"
+            and not forward_batch.forward_mode.is_decode()
+        ):
             raise NotImplementedError(
-                "ROCm GDP is eager-only; disable decode and prefill CUDA graphs."
+                "ROCm GDP supports decode graphs only; disable prefill CUDA graphs."
             )
         super().init_forward_metadata_out_graph(forward_batch, in_capture=in_capture)
         self.track_plan = None

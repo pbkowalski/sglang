@@ -104,6 +104,17 @@ class TestSparseMqaGfx950(unittest.TestCase):
         torch.testing.assert_close(slots[2, :13], expected[2])
         self.assertTrue((slots[2, 13:] == -1).all().item())
 
+        graph_lens = lengths.clone()
+        graph_lens[1] = TOPK
+        graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(graph):
+            replay_slots = topk_slots(
+                index_q, weights, index_keys, pages, requests, graph_lens, TOPK
+            )
+        graph_lens.copy_(lengths)
+        graph.replay()
+        torch.testing.assert_close(replay_slots.sort().values, slots.sort().values)
+
         kv = torch.randn(
             nslots, 1, 2 * HEAD_DIM, dtype=torch.bfloat16, device=device, generator=g
         )
