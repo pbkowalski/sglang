@@ -18,7 +18,24 @@ weights=("$cache/$model/$snapshot/"*.safetensors)
 mkdir -p "$root/logs"
 mode=${1:-smoke}
 cfgs=("/app/repos/${repo##*/}/collector/itt_smoke.yaml")
-if [[ "$mode" == prepare ]]; then
+if [[ "$mode" == prepare-feature || "$mode" == feature ]]; then
+    arm=${2:?Select 250k, 500k, 900k, or chat}
+    [[ "$arm" =~ ^(250k|500k|900k|chat)$ ]]
+    cfg="feature-$job-$arm.yaml"
+    if [[ "$mode" == prepare-feature ]]; then
+        image=nemochonk-sglang:9092294fe2
+        docker image inspect "$image" >/dev/null
+        docker run --rm -v "$repo/collector:/recipe:ro" -v "$cache:/cache:ro" \
+            "$image" python3 /recipe/itt_feature_checks.py \
+            "$arm" "/cache/$model/$snapshot/tekken.json" --image "$image" \
+            > "$root/logs/$cfg.tmp"
+        mv "$root/logs/$cfg.tmp" "$root/logs/$cfg"
+        printf 'ITT config: %s\n' "$root/logs/$cfg"
+        exit
+    fi
+    [[ -s "$root/logs/$cfg" ]]
+    cfgs=("/app/repos/logs/$cfg")
+elif [[ "$mode" == prepare ]]; then
     image=amdsiloai/sglang-private:collector_261218_nemochonk_mi355x
     docker image inspect nemochonk-vllm-ref:3d4a8818 >/dev/null
     arms=(sglang vllm sglang-fp8 sglang-graph)
