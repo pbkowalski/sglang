@@ -11,7 +11,8 @@ from itt_feature_checks import chat_requests
 
 def main():
     endpoint = "http://127.0.0.1:18080"
-    for _ in range(600):
+    deadline = time.monotonic() + 3600
+    while time.monotonic() < deadline:
         try:
             with urllib.request.urlopen(f"{endpoint}/health", timeout=1):
                 break
