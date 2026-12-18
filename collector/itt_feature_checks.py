@@ -82,7 +82,17 @@ def chat_requests(model):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "arm", choices=("250k", "500k", "500k-bf16", "500k-vllm", "900k", "chat")
+        "arm",
+        choices=(
+            "250k",
+            "500k",
+            "500k-bf16",
+            "500k-vllm",
+            "500k-chat",
+            "900k",
+            "900k-chat",
+            "chat",
+        ),
     )
     parser.add_argument("tekken", type=Path)
     parser.add_argument("--image", required=True)
@@ -131,7 +141,25 @@ def main():
             str(args.tekken)
         ).instruct_tokenizer.tokenizer
         text = long_prompt(tokenizer, budget)
-        if args.arm == "500k-vllm":
+        if args.arm.endswith("-chat"):
+            flags["reasoning-parser"] = "mistral"
+            measured = [
+                request(
+                    "/v1/chat/completions",
+                    {
+                        "model": flags["model"],
+                        "messages": [
+                            {"role": "user", "content": text.removesuffix("\nCode:")}
+                        ],
+                        "reasoning_effort": "low",
+                        "temperature": 0,
+                        "max_tokens": 128,
+                        "seed": flags["random-seed"],
+                    },
+                    timeout=7200,
+                )
+            ]
+        elif args.arm == "500k-vllm":
             use_vllm_reference(server)
             warmup["args"].update(
                 url=endpoint + "/v1/completions",
@@ -143,8 +171,7 @@ def main():
                     "seed": flags["random-seed"],
                 },
             )
-            config["benchmarks"] = [
-                warmup,
+            measured = [
                 request(
                     "/v1/completions",
                     {
@@ -159,27 +186,26 @@ def main():
                     timeout=7200,
                 ),
             ]
-            print(yaml.safe_dump(config, sort_keys=False), end="")
-            return
-        payload = {
-            "text": text,
-            "sampling_params": {
-                "temperature": 0,
-                "max_new_tokens": 16,
-                "sampling_seed": flags["random-seed"],
-            },
-            "rid": f"retrieval-{args.arm}",
-            "return_logprob": True,
-            "logprob_start_len": -1,
-        }
-        measured = [request("/generate", payload, timeout=7200)]
-        if args.arm == "250k":
-            # Keep the long prefix. Change the question to test the cached path.
-            second = {**payload, "rid": "retrieval-250k-reuse"}
-            second["text"] = payload["text"].replace(
-                "Give the cobalt vault code.", "Copy the code for the cobalt vault."
-            )
-            measured.append(request("/generate", second, timeout=7200))
+        else:
+            payload = {
+                "text": text,
+                "sampling_params": {
+                    "temperature": 0,
+                    "max_new_tokens": 16,
+                    "sampling_seed": flags["random-seed"],
+                },
+                "rid": f"retrieval-{args.arm}",
+                "return_logprob": True,
+                "logprob_start_len": -1,
+            }
+            measured = [request("/generate", payload, timeout=7200)]
+            if args.arm == "250k":
+                # Keep the long prefix. Change the question to test the cached path.
+                second = {**payload, "rid": "retrieval-250k-reuse"}
+                second["text"] = payload["text"].replace(
+                    "Give the cobalt vault code.", "Copy the code for the cobalt vault."
+                )
+                measured.append(request("/generate", second, timeout=7200))
     config["benchmarks"] = [warmup, *measured]
     print(yaml.safe_dump(config, sort_keys=False), end="")
 
