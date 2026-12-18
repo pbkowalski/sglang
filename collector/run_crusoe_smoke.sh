@@ -16,6 +16,13 @@ weights=("$cache/$model/$snapshot/"*.safetensors)
 [[ ${#weights[@]} == 13 && -r "$cache/$model/$snapshot/tekken.json" ]]
 
 mkdir -p "$root/logs"
+if [[ $# == 0 ]]; then
+    entry=${BASH_SOURCE[0]##*/}
+    case "$entry" in
+        *-nemochonk-feature-*.sh) arm=${entry##*-}; set -- feature "${arm%.sh}" ;;
+        *-nemochonk-eval.sh) set -- eval ;;
+    esac
+fi
 mode=${1:-smoke}
 cfgs=("/app/repos/${repo##*/}/collector/itt_smoke.yaml")
 port=18080
