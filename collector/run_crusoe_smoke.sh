@@ -19,6 +19,9 @@ mkdir -p "$root/logs"
 if [[ $# == 0 ]]; then
     entry=${BASH_SOURCE[0]##*/}
     case "$entry" in
+        *-nemochonk-prepare-feature-*.sh)
+            arm=${entry##*-}; set -- prepare-feature "${arm%.sh}"
+            ;;
         *-nemochonk-feature-*.sh) arm=${entry##*-}; set -- feature "${arm%.sh}" ;;
         *-nemochonk-eval.sh) set -- eval ;;
     esac
