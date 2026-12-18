@@ -21,11 +21,25 @@ cfgs=("/app/repos/${repo##*/}/collector/itt_smoke.yaml")
 if [[ "$mode" == prepare ]]; then
     image=amdsiloai/sglang-private:collector_261218_nemochonk_mi355x
     docker image inspect nemochonk-vllm-ref:3d4a8818 >/dev/null
-    for arm in sglang vllm sglang-fp8 sglang-graph; do
+    arms=(sglang vllm sglang-fp8 sglang-graph)
+    if docker image inspect nemochonk-sglang:mtp >/dev/null 2>&1; then
+        arms+=(sglang-mtp)
+    fi
+    for arm in "${arms[@]}"; do
+        override=()
+        case "$arm" in
+            sglang-graph) override=(--image nemochonk-sglang:9092294fe2) ;;
+            sglang-mtp)
+                rev=$(docker image inspect --format '{{ index .Config.Labels "ai.amd.sglang" }}' \
+                    nemochonk-sglang:mtp)
+                [[ "$rev" =~ ^[0-9a-f]{40}$ ]]
+                override=(--image "nemochonk-sglang:${rev:0:10}")
+                ;;
+        esac
         cfg="$root/logs/eager-$job-$arm.yaml"
         docker run --rm -v "$repo/collector:/recipe:ro" -v "$cache:/cache:ro" \
             "$image" python3 /recipe/itt_eager_compare.py \
-            "$arm" "/cache/$model/$snapshot/tekken.json" > "$cfg.tmp"
+            "$arm" "/cache/$model/$snapshot/tekken.json" "${override[@]}" > "$cfg.tmp"
         mv "$cfg.tmp" "$cfg"
         printf 'ITT config: %s\n' "$cfg"
     done
@@ -36,7 +50,7 @@ elif [[ "$mode" == compare ]]; then
     if [[ ${#arms[@]} == 0 ]]; then arms=(sglang vllm); fi
     cfgs=()
     for arm in "${arms[@]}"; do
-        [[ "$arm" == sglang || "$arm" == vllm || "$arm" == sglang-fp8 || "$arm" == sglang-graph ]]
+        [[ "$arm" == sglang || "$arm" == vllm || "$arm" == sglang-fp8 || "$arm" == sglang-graph || "$arm" == sglang-mtp ]]
         cfg="eager-$job-$arm.yaml"
         [[ -s "$root/logs/$cfg" ]]
         cfgs+=("/app/repos/logs/$cfg")

@@ -9,8 +9,11 @@ from mistral_common.tokens.tokenizers.mistral import MistralTokenizer
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arm", choices=("sglang", "vllm", "sglang-fp8", "sglang-graph"))
+    parser.add_argument(
+        "arm", choices=("sglang", "vllm", "sglang-fp8", "sglang-graph", "sglang-mtp")
+    )
     parser.add_argument("tekken", type=Path)
+    parser.add_argument("--image")
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parent
@@ -20,12 +23,31 @@ def main():
     server = config["server"]["args"]
     flags = server["args"]
     model, revision, port = (flags[key] for key in ("model", "revision", "port"))
-    if args.arm in ("sglang-fp8", "sglang-graph"):
+    if args.arm in ("sglang-fp8", "sglang-graph", "sglang-mtp"):
         flags["kv-cache-dtype"] = "fp8_e4m3"
         if args.arm == "sglang-graph":
-            reporting["args"]["run_name"] = "nemochonk-flash-gfx950-tp4-fp8-decode-graph"
+            reporting["args"]["run_name"] = (
+                "nemochonk-flash-gfx950-tp4-fp8-decode-graph"
+            )
             del flags["disable-decode-cuda-graph"]
-            flags["cuda-graph-max-bs-decode"] = flags["max-running-requests"]
+            flags.update(
+                {
+                    "cuda-graph-max-bs-decode": flags["max-running-requests"],
+                    "decode-log-interval": 1,
+                }
+            )
+        elif args.arm == "sglang-mtp":
+            flags.update(
+                {
+                    "speculative-algorithm": "EAGLE",
+                    "speculative-draft-model-revision": revision,
+                    "speculative-num-steps": 3,
+                    "speculative-eagle-topk": 1,
+                    "speculative-num-draft-tokens": 4,
+                    "speculative-draft-kv-cache-dtype": "bfloat16",
+                    "decode-log-interval": 1,
+                }
+            )
     elif args.arm == "vllm":
         reporting["args"].pop("tags")
         server.update(
@@ -51,6 +73,8 @@ def main():
             },
             environment={"HF_HUB_OFFLINE": "1", "VLLM_ROCM_USE_AITER": "1"},
         )
+    if args.image:
+        server["image"] = args.image
 
     tokenizer = MistralTokenizer.from_file(
         str(args.tekken)
