@@ -130,6 +130,6 @@ def test_gdp_rocm_chunked_prefill_then_decode(updates):
         assert torch.equal(pool[idle], before[idle])
         assert torch.equal(storage[:, 1], untouched_lane)
 
-    run([3, 0, 67, 1], [5, 6, 2, 8])
+    run([3, 0, 67, 1, 2], [5, 6, 2, 8, -1])
     run([1, 4], [2, 5])  # Continue two requests in a different batch order.
     run([1, 1, 1, 1], [8, -1, 5, 2], decode=True)

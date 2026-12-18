@@ -2,12 +2,9 @@
 """Gated DeltaProduct through SGLang's Triton Gated DeltaNet kernels."""
 
 import torch
-
-from sglang.kernels.ops.attention.fla.chunk import CHUNK_SIZE, chunk_gated_delta_rule
 from sglang.kernels.ops.attention.fla.fused_recurrent import (
     fused_recurrent_gated_delta_rule_update,
 )
-from sglang.kernels.ops.attention.fla.utils import tensor_cache
 
 
 def _expand_updates(query, key, value, log_decay, beta):
@@ -22,22 +19,6 @@ def _expand_updates(query, key, value, log_decay, beta):
     g = log_decay.new_zeros(tokens, updates, heads)
     g[:, 0] = log_decay
     return q, key, value, g, beta
-
-
-@tensor_cache
-def _prefill_layout(query_start_loc: torch.Tensor, updates: int):
-    # Cache the host read across all GDP layers in this eager forward.
-    # Keep sequence IDs even when an empty row contributes no chunks.
-    lengths = query_start_loc.diff().tolist()
-    chunks = [
-        (row, chunk)
-        for row, length in enumerate(lengths)
-        for chunk in range((length * updates + CHUNK_SIZE - 1) // CHUNK_SIZE)
-    ]
-    chunk_indices = torch.tensor(chunks, dtype=query_start_loc.dtype, device="cpu")
-    return query_start_loc * updates, chunk_indices.reshape(-1, 2).to(
-        query_start_loc.device
-    )
 
 
 def gdp_prefill_fla(
@@ -56,20 +37,23 @@ def gdp_prefill_fla(
         return value.new_empty(0, *value.shape[2:])
     inputs = _expand_updates(query, key, value, log_decay, beta)
     q, k, v, g, beta = (x.flatten(0, 1).unsqueeze(0) for x in inputs)
-    starts, chunks = _prefill_layout(query_start_loc, updates)
-    out, _, _ = chunk_gated_delta_rule(
+    # ponytail: Steps run in series per sequence. Restore chunked FLA after
+    # it passes the gfx950 three-update test across chunk boundaries.
+    out = fused_recurrent_gated_delta_rule_update(
         q=q,
         k=k,
         v=v,
         g=g,
         beta=beta,
-        initial_state=ssm_states,
+        initial_state_source=ssm_states,
         initial_state_indices=cache_indices,
-        cu_seqlens=starts,
-        chunk_indices=chunks,
+        cu_seqlens=query_start_loc * updates,
         use_qk_l2norm_in_kernel=True,
     )
-    return out[0, updates - 1 :: updates].contiguous()
+    invalid = (cache_indices < 0).repeat_interleave(
+        query_start_loc.diff(), output_size=query.shape[0]
+    )
+    return out[0, updates - 1 :: updates].masked_fill(invalid[:, None, None], 0)
 
 
 def gdp_decode_fla(
