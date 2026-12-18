@@ -88,3 +88,19 @@ The chat config uses the `mistral` reasoning and tool parsers.
 Run [check_streamed_tool.py](check_streamed_tool.py) while the chat server runs.
 The `250k` config uses FP8 K/V. Use BF16 K/V for the longer retrieval checks.
 Each retrieval config checks one synthetic code in the middle of the prompt.
+
+## Check GSM8K accuracy
+
+| Arm | Correct | Flexible-extract |
+| --- | ---: | ---: |
+| [SGLang](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/3983878689942479/runs/1dc73921f25946e588c7aeb17c60be80) | 1,114 / 1,319 | 84.46% |
+| [vLLM](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/3983878689942479/runs/d30ef408d6c1456cabeeb5ddb29e7faf) | 1,103 / 1,319 | 83.62% |
+
+Both runs use the same four MI355X GPUs, BF16 K/V, eager execution, and no MTP.
+Both runs use zero-shot chat, 16,384 maximum generation tokens, and high reasoning.
+Both runs use temperature 1.0, top_p 1.0, min_p 0.005, and no `Question:` stop.
+Each arm has one run. The same extractor rejects some correct numeric answers in each arm.
+The results do not give an accuracy score for FP8 K/V, decode graphs, or MTP.
+
+Use `--gsm8k` with [itt_eager_compare.py](itt_eager_compare.py) to generate each config.
+Run both configs with ITT. Check the scores and the per-question results in the Databricks experiment.
