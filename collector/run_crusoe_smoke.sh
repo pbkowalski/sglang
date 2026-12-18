@@ -55,7 +55,7 @@ elif [[ "$mode" == prepare-feature || "$mode" == feature ]]; then
     [[ "$arm" =~ ^(250k|500k|900k|chat)$ ]]
     cfg="feature-$job-$arm.yaml"
     if [[ "$mode" == prepare-feature ]]; then
-        image=nemochonk-sglang:9092294fe2
+        image=amdsiloai/sglang-private:collector_261218_nemochonk_mi355x@sha256:1ac328c44c6250262172a7ad60b5f0c003991d72728577c8ca728fa5fd7e3b4e
         docker image inspect "$image" >/dev/null
         docker run --rm -v "$repo/collector:/recipe:ro" -v "$cache:/cache:ro" \
             "$image" python3 /recipe/itt_feature_checks.py \
