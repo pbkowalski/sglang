@@ -95,8 +95,6 @@ class SparseMqaTokenToKVPool(HybridLinearKVPool):
             raise ValueError(
                 f"Sparse MQA needs a bf16 or fp8_e4m3 KV cache, got {dtype}."
             )
-        if torch.version.hip is not None and dtype != torch.bfloat16:
-            raise NotImplementedError("Sparse MQA on ROCm requires BF16 attention KV.")
         self.is_fp8 = is_fp8_kv(dtype)
         rows = MLATokenToKVPool(
             size=size,

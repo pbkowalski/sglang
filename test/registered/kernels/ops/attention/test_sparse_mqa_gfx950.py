@@ -4,9 +4,13 @@
 import unittest
 
 import torch
-
 from sglang.kernels.ops.attention.dsa.sparse_mqa_hip import topk_slots
-from sglang.kernels.ops.attention.dsa.triton_sparse_mqa import triton_sparse_mqa_fwd
+from sglang.kernels.ops.attention.dsa.triton_sparse_mqa import (
+    triton_sparse_mqa_fp8_fwd,
+    triton_sparse_mqa_fwd,
+)
+from sglang.kernels.ops.kvcache.mla_buffer import set_mla_kv_buffer_triton
+from sglang.kernels.ops.quantization.dsa_quant_k_cache import quantize_k_cache_separate
 from sglang.srt.mem_cache.sparse_mqa_kv_pool import _store_fp8_index_k
 from sglang.test.ci.ci_register import register_amd_ci
 
@@ -22,6 +26,43 @@ TOPK, PAGE, HEAD_DIM = 2048, 64, 256
     "requires gfx950",
 )
 class TestSparseMqaGfx950(unittest.TestCase):
+    def test_packed_fp8_cache_scatter_and_attention(self):
+        device = "cuda"
+        g = torch.Generator(device=device).manual_seed(19)
+        q = torch.randn(
+            1, 8, HEAD_DIM, dtype=torch.bfloat16, device=device, generator=g
+        )
+        originals = torch.randn(
+            3, 1, 2 * HEAD_DIM, dtype=torch.bfloat16, device=device, generator=g
+        )
+        originals[..., HEAD_DIM:] *= 4
+        # Cross the signed 32-bit byte offset and replace a row in another page.
+        last = (1 << 31) // 528 + 1
+        cache = torch.empty((last + 1, 1, 528), dtype=torch.uint8, device=device)
+        loc = torch.tensor([last, PAGE + 3], dtype=torch.int32, device=device)
+        packed, rope = quantize_k_cache_separate(originals[:2], None, scale_ue8m0=True)
+        set_mla_kv_buffer_triton(cache, loc, packed, rope)
+        new_packed, rope = quantize_k_cache_separate(
+            originals[2:], None, scale_ue8m0=True
+        )
+        set_mla_kv_buffer_triton(cache, loc[1:], new_packed, rope)
+        expected = torch.cat((packed[:1], new_packed))
+        torch.testing.assert_close(cache[loc], expected)
+
+        values = expected[..., :512].view(torch.float8_e4m3fn).float()
+        scales = expected[..., 512:].contiguous().view(torch.float32)
+        k, v = (
+            (values.view(2, 4, 128) * scales.reshape(2, 4, 1))
+            .view(2, 512)
+            .split(HEAD_DIM, dim=-1)
+        )
+        scale = HEAD_DIM**-0.5
+        ref = torch.softmax(q.float() @ k.T * scale, dim=-1) @ v
+        out, _, _ = triton_sparse_mqa_fp8_fwd(
+            q, cache, loc.view(1, 1, -1), scale, num_splits=1
+        )
+        torch.testing.assert_close(out.float(), ref, rtol=0.02, atol=0.015)
+
     def test_causal_boundary_and_forced_slots(self):
         device = "cuda"
         g = torch.Generator(device=device).manual_seed(7)
