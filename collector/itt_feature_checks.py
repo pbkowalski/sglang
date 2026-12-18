@@ -6,6 +6,7 @@ import io
 from pathlib import Path
 
 import yaml
+from itt_eager_compare import use_vllm_reference
 
 
 def long_prompt(tokenizer, budget):
@@ -80,7 +81,9 @@ def chat_requests(model):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arm", choices=("250k", "500k", "500k-bf16", "900k", "chat"))
+    parser.add_argument(
+        "arm", choices=("250k", "500k", "500k-bf16", "500k-vllm", "900k", "chat")
+    )
     parser.add_argument("tekken", type=Path)
     parser.add_argument("--image", required=True)
     args = parser.parse_args()
@@ -88,7 +91,9 @@ def main():
     config = yaml.safe_load(Path(__file__).with_name("itt_smoke.yaml").read_text())
     reporting = config["reporting"]["args"]
     reporting.pop("tags", None)
-    stage = "bf16-500k" if args.arm == "500k-bf16" else f"fp8-{args.arm}"
+    stage = {"500k-bf16": "bf16-500k", "500k-vllm": "vllm-bf16-500k"}.get(
+        args.arm, f"fp8-{args.arm}"
+    )
     reporting["run_name"] = f"nemochonk-flash-gfx950-tp4-{stage}"
     server = config["server"]["args"]
     server["image"] = args.image
@@ -125,8 +130,39 @@ def main():
         tokenizer = MistralTokenizer.from_file(
             str(args.tekken)
         ).instruct_tokenizer.tokenizer
+        text = long_prompt(tokenizer, budget)
+        if args.arm == "500k-vllm":
+            use_vllm_reference(server)
+            warmup["args"].update(
+                url=endpoint + "/v1/completions",
+                json={
+                    "model": flags["model"],
+                    "prompt": "The capital of Finland is",
+                    "temperature": 0,
+                    "max_tokens": 8,
+                    "seed": flags["random-seed"],
+                },
+            )
+            config["benchmarks"] = [
+                warmup,
+                request(
+                    "/v1/completions",
+                    {
+                        "model": flags["model"],
+                        "prompt": text,
+                        "add_special_tokens": True,
+                        "temperature": 0,
+                        "max_tokens": 16,
+                        "seed": flags["random-seed"],
+                        "logprobs": 5,
+                    },
+                    timeout=7200,
+                ),
+            ]
+            print(yaml.safe_dump(config, sort_keys=False), end="")
+            return
         payload = {
-            "text": long_prompt(tokenizer, budget),
+            "text": text,
             "sampling_params": {
                 "temperature": 0,
                 "max_new_tokens": 16,

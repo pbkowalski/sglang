@@ -56,8 +56,8 @@ if [[ "$mode" == prepare-eval || "$mode" == eval ]]; then
     done
     if [[ "$mode" == prepare-eval ]]; then exit; fi
 elif [[ "$mode" == prepare-feature || "$mode" == feature ]]; then
-    arm=${2:?Select 250k, 500k, 500k-bf16, 900k, or chat}
-    [[ "$arm" =~ ^(250k|500k|500k-bf16|900k|chat)$ ]]
+    arm=${2:?Select 250k, 500k, 500k-bf16, 500k-vllm, 900k, or chat}
+    [[ "$arm" =~ ^(250k|500k|500k-bf16|500k-vllm|900k|chat)$ ]]
     cfg="feature-$job-$arm.yaml"
     if [[ "$mode" == prepare-feature ]]; then
         image=nemochonk-sglang:9092294fe2
