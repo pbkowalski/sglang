@@ -1,6 +1,7 @@
 """Write an ITT config for one arm of the eager text comparison."""
 
 import argparse
+import json
 from pathlib import Path
 
 import yaml
@@ -14,6 +15,7 @@ def main():
     )
     parser.add_argument("tekken", type=Path)
     parser.add_argument("--image")
+    parser.add_argument("--gsm8k", action="store_true")
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parent
@@ -75,6 +77,72 @@ def main():
         )
     if args.image:
         server["image"] = args.image
+    if args.gsm8k:
+        if args.arm not in ("sglang", "vllm"):
+            parser.error("--gsm8k requires the SGLang or vLLM BF16 arm")
+        flags = server["args"]
+        flags["reasoning-parser"] = "mistral"
+        context, concurrent = 18_432, 16
+        if args.arm == "sglang":
+            flags.update(
+                {
+                    "context-length": context,
+                    "max-running-requests": concurrent,
+                    "max-total-tokens": 131_072,
+                }
+            )
+        else:
+            flags.update({"max-model-len": context, "max-num-seqs": concurrent})
+        reporting["args"].pop("tags", None)
+        reporting["args"]["run_name"] = f"nemochonk-flash-gfx950-tp4-gsm8k-{args.arm}"
+        url = f"http://127.0.0.1:{port}/v1/chat/completions"
+        warmup = config["benchmarks"][0]
+        warmup["args"].update(
+            url=url,
+            json={
+                "model": model,
+                "messages": [{"role": "user", "content": "What is 4 + 5?"}],
+                "max_tokens": 64,
+                "seed": 42,
+                "reasoning_effort": "high",
+                "temperature": 1.0,
+                "top_p": 1.0,
+                "min_p": 0.005,
+            },
+        )
+        config["benchmarks"] = [
+            warmup,
+            {
+                "type": "lm_eval",
+                "args": {
+                    "model": "local-chat-completions",
+                    "model_args": (
+                        f"model={model},base_url={url},num_concurrent={concurrent},"
+                        "tokenized_requests=False,timeout=3600,max_retries=1"
+                    ),
+                    "tasks": "gsm8k",
+                    "num_fewshot": 0,
+                    "apply_chat_template": True,
+                    "gen_kwargs": json.dumps(
+                        {
+                            "temperature": 1.0,
+                            "top_p": 1.0,
+                            "min_p": 0.005,
+                            "reasoning_effort": "high",
+                            "max_gen_toks": 16_384,
+                            "until": [],
+                            "do_sample": True,
+                        },
+                        separators=(",", ":"),
+                    ),
+                    "batch_size": concurrent,
+                    "log_samples": True,
+                    "seed": 42,
+                },
+            },
+        ]
+        print(yaml.safe_dump(config, sort_keys=False), end="")
+        return
 
     tokenizer = MistralTokenizer.from_file(
         str(args.tekken)

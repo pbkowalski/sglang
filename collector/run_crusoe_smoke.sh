@@ -18,7 +18,25 @@ weights=("$cache/$model/$snapshot/"*.safetensors)
 mkdir -p "$root/logs"
 mode=${1:-smoke}
 cfgs=("/app/repos/${repo##*/}/collector/itt_smoke.yaml")
-if [[ "$mode" == prepare-feature || "$mode" == feature ]]; then
+if [[ "$mode" == prepare-eval || "$mode" == eval ]]; then
+    arm=${2:?Select sglang or vllm}
+    [[ "$arm" == sglang || "$arm" == vllm ]]
+    cfg="gsm8k-$job-$arm.yaml"
+    if [[ "$mode" == prepare-eval ]]; then
+        image=nemochonk-sglang:9092294fe2
+        override=()
+        if [[ "$arm" == sglang ]]; then override=(--image "$image"); fi
+        docker run --rm -v "$repo/collector:/recipe:ro" -v "$cache:/cache:ro" \
+            "$image" python3 /recipe/itt_eager_compare.py \
+            "$arm" "/cache/$model/$snapshot/tekken.json" --gsm8k "${override[@]}" \
+            > "$root/logs/$cfg.tmp"
+        mv "$root/logs/$cfg.tmp" "$root/logs/$cfg"
+        printf 'ITT config: %s\n' "$root/logs/$cfg"
+        exit
+    fi
+    [[ -s "$root/logs/$cfg" ]]
+    cfgs=("/app/repos/logs/$cfg")
+elif [[ "$mode" == prepare-feature || "$mode" == feature ]]; then
     arm=${2:?Select 250k, 500k, 900k, or chat}
     [[ "$arm" =~ ^(250k|500k|900k|chat)$ ]]
     cfg="feature-$job-$arm.yaml"
