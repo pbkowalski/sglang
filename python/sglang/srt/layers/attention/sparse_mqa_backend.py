@@ -25,8 +25,7 @@ short contexts are exact. Per forward and layer:
 
 The Mistral 5 launch defaults pin ``--attention-backend sparse_mqa``.
 
-The CUDA path supports graph, target-verify and draft forwards. The gfx950
-path supports eager prefill and decode.
+The gfx950 path uses eager prefill and verify. It also supports decode graphs.
 """
 
 from __future__ import annotations
@@ -45,7 +44,7 @@ from sglang.srt.mem_cache.sparse_mqa_kv_pool import (
     SparseMqaTokenToKVPool,
 )
 from sglang.srt.model_executor.forward_batch_info import ForwardBatch
-from sglang.srt.runtime_context import get_disagg, get_memory, get_parallel
+from sglang.srt.runtime_context import get_disagg, get_memory, get_parallel, get_spec
 
 if TYPE_CHECKING:
     from sglang.srt.layers.radix_attention import RadixAttention
@@ -281,7 +280,11 @@ class SparseMqaAttnBackend(AttentionBackend):
                 and seq_lens_cpu.numel()
                 and not torch.cuda.is_current_stream_capturing()
             ):
-                width = -(-int(seq_lens_cpu.max()) // INDEX_PAGE) * INDEX_PAGE
+                max_len = int(seq_lens_cpu.max())
+                # Draft steps advance positions without advancing seq_lens.
+                if forward_batch.spec_info is not None:
+                    max_len += get_spec().speculative_num_draft_tokens or 0
+                width = min(width, -(-max_len // INDEX_PAGE) * INDEX_PAGE)
             page_table = (
                 self.req_to_token[:, :width:INDEX_PAGE][forward_batch.req_pool_indices]
                 // INDEX_PAGE

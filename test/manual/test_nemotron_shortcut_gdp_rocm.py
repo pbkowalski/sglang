@@ -147,3 +147,85 @@ def test_gdp_rocm_chunked_prefill_then_decode(updates):
     run([3, 0, 67, 1, 2], [5, 6, 2, 8, -1])
     run([1, 4], [2, 5])  # Continue two requests in a different batch order.
     run([1, 1, 1, 1], [8, -1, 5, 2], decode=True)
+
+
+def test_gdp_rocm_verify_snapshots_do_not_commit():
+    from sglang.kernels.ops.mamba.mamba_state_scatter_triton import (
+        fused_mamba_state_scatter_with_mask,
+    )
+    from sglang.srt.layers.attention.linear.gdp_backend import _gdp_log_gates
+    from sglang.srt.layers.attention.linear.gdp_fla import gdp_verify_fla
+
+    device = torch.device("cuda:0")
+    gen = torch.Generator(device=device).manual_seed(23)
+
+    def randn(*shape, dtype=torch.bfloat16):
+        return torch.randn(*shape, device=device, dtype=dtype, generator=gen)
+
+    batch, window, updates = 4, 4, 3
+    q, k, v = (
+        randn(batch, window, H, K),
+        randn(batch, window, updates, H, K),
+        randn(batch, window, updates, H, V),
+    )
+    a, b = randn(batch, window, H), randn(batch, window, updates * H)
+    a_log, dt_bias = randn(H, dtype=torch.float32), randn(H, dtype=torch.float32)
+    live = randn(5, H, V, K, dtype=torch.float32)
+    original = live.clone()
+    scratch = torch.full((5, window, H, V, K), 37.0, device=device)
+    slots = torch.tensor([3, 1, 4, -1], device=device, dtype=torch.int32)
+    rows = torch.tensor([1, 4, 2, 0], device=device, dtype=torch.int32)
+    log_decay, beta = _gdp_log_gates(
+        A_log=a_log,
+        dt_bias=dt_bias,
+        a=a.flatten(0, 1),
+        b=b.flatten(0, 1),
+        num_householder=updates,
+        decay_lower_bound=-20.0,
+    )
+    out = gdp_verify_fla(
+        q.flatten(0, 1),
+        k.flatten(0, 1),
+        v.flatten(0, 1),
+        log_decay,
+        beta,
+        live,
+        slots,
+        scratch,
+        rows,
+        window,
+    ).unflatten(0, (batch, window))
+
+    assert torch.equal(live, original)
+    assert torch.count_nonzero(out[-1]).item() == 0
+    assert (scratch[3] == 37).all()
+    expected = original.clone()
+    accepted_steps = (-1, 1, 3, -1)
+    for i, accepted_step in enumerate(accepted_steps[:3]):
+        state = original[slots[i]]
+        for step in range(window):
+            token = slice(step, step + 1)
+            ref, state = _reference(
+                q[i, token],
+                k[i, token],
+                v[i, token],
+                a_log,
+                dt_bias,
+                a[i, token],
+                b[i, token],
+                state,
+                -20.0,
+            )
+            _assert_close(out[i, token], ref)
+            _assert_close(scratch[rows[i], step], state)
+            if accepted_step == step:
+                expected[slots[i]] = state
+    fused_mamba_state_scatter_with_mask(
+        live.unsqueeze(0),
+        scratch.unsqueeze(0),
+        slots,
+        torch.tensor(accepted_steps, device=device, dtype=torch.int32),
+        rows,
+    )
+    _assert_close(live, expected)
+    assert torch.equal(live[slots[0]], original[slots[0]])

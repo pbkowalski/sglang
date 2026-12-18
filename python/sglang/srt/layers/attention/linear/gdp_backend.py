@@ -537,8 +537,6 @@ class GDPAttnBackend(MambaAttnBackendBase):
         return out.unsqueeze(0)
 
     def _forward_target_verify(self, layer, forward_batch, mixed_qkv, a, b):
-        if self.prefill_backend == "fla":
-            raise NotImplementedError("ROCm GDP does not support speculative verify.")
         metadata = self.forward_metadata
         if metadata.retrieve_parent_token is not None:
             raise NotImplementedError("GDP verify supports chain drafts (topk=1) only.")
@@ -564,6 +562,29 @@ class GDPAttnBackend(MambaAttnBackendBase):
         )
         mixed = mixed.transpose(1, 2).reshape(mixed_qkv.shape[0], -1)
         query, key, value = gdp_split_conv_output(mixed, **self._layer_dims(layer))
+        if self.prefill_backend == "fla":
+            from sglang.srt.layers.attention.linear.gdp_fla import gdp_verify_fla
+
+            log_decay, beta = _gdp_log_gates(
+                A_log=layer.A_log,
+                dt_bias=layer.dt_bias,
+                a=a,
+                b=b,
+                num_householder=self.num_householder,
+                decay_lower_bound=self.decay_lower_bound,
+            )
+            return gdp_verify_fla(
+                query,
+                key,
+                value,
+                log_decay,
+                beta,
+                layer_cache.temporal,
+                cache_indices,
+                layer_cache.intermediate_ssm,
+                scratch_rows,
+                num_draft_tokens,
+            )
         return gdp_verify_flashinfer(
             layer=layer,
             query=query,

@@ -80,3 +80,38 @@ def gdp_decode_fla(
         use_qk_l2norm_in_kernel=True,
     )
     return out[:, -1].masked_fill(cache_indices[:, None, None] < 0, 0)
+
+
+def gdp_verify_fla(
+    query,
+    key,
+    value,
+    log_decay,
+    beta,
+    ssm_states,
+    cache_indices,
+    scratch,
+    scratch_rows,
+    num_draft_tokens,
+):
+    """Keep one GDP snapshot per verified token without writing live state."""
+    batch = query.shape[0] // num_draft_tokens
+    valid = cache_indices[:batch] >= 0
+    src = cache_indices[:batch].clamp_min(0).long()
+    base = scratch_rows[:batch].long() * scratch.shape[1]
+    flat = scratch.view(-1, *scratch.shape[2:])
+    if batch == 0:
+        return value.new_empty(0, *value.shape[2:])
+    # ponytail: Run one recurrent launch per draft token. Add strided snapshots
+    # to the FLA kernel if launches limit short verify windows.
+    inputs = tuple(
+        x.reshape(batch, num_draft_tokens, *x.shape[1:])
+        for x in (query, key, value, log_decay, beta.reshape(query.shape[0], -1))
+    )
+    outputs = []
+    for step in range(num_draft_tokens):
+        dst = base + step
+        flat[dst] = ssm_states[src] if step == 0 else flat[dst - 1]
+        indices = torch.where(valid, dst, -1).to(torch.int32)
+        outputs.append(gdp_decode_fla(*(x[:, step] for x in inputs), flat, indices))
+    return torch.stack(outputs, dim=1).flatten(0, 1)
