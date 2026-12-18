@@ -1,0 +1,67 @@
+reporting:
+  type: mlflow
+  args:
+    uri: databricks
+    experiment_name: /mistralai--NemoChonk-Flash-422B-A24B-Preview_sgl
+    run_name: nemochonk-flash-gfx950-tp4-eager-smoke
+
+server:
+  type: docker
+  args:
+    image: amdsiloai/sglang-private:collector_261218_nemochonk_mi355x
+    entrypoint: python3 -m
+    command: sglang.launch_server
+    args:
+      model: mistralai/NemoChonk-Flash-422B-A24B-Preview
+      revision: bc99044e7a0f40f04f349437a65aa4d4677124fc
+      tokenizer-mode: mistral
+      host: 127.0.0.1
+      port: 18080
+      tensor-parallel-size: 4
+      context-length: 8192
+      max-total-tokens: 16384
+      max-running-requests: 4
+      chunked-prefill-size: 1024
+      kv-cache-dtype: bfloat16
+      disable-prefill-cuda-graph: true
+      disable-decode-cuda-graph: true
+    devices:
+      - /dev/dri:/dev/dri
+      - /dev/kfd:/dev/kfd
+    environment:
+      HF_HUB_OFFLINE: "1"
+      SGLANG_USE_AITER: "1"
+    group_add:
+      - video
+    ipc_mode: host
+    network_mode: host
+    security_opt:
+      - apparmor=unconfined
+      - seccomp=unconfined
+    shm_size: 128G
+    volumes:
+      - ${HOST_HF_HUB_CACHE}:/root/.cache/huggingface/hub
+
+benchmarks:
+  - type: request
+    record_metrics: false
+    ready_check:
+      url: http://127.0.0.1:18080/health
+      timeout_sec: 3600
+    args:
+      url: http://127.0.0.1:18080/generate
+      timeout: 600
+      json:
+        text: "The capital of Finland is"
+        sampling_params:
+          temperature: 0
+          max_new_tokens: 8
+  - type: request
+    args:
+      url: http://127.0.0.1:18080/generate
+      timeout: 600
+      json:
+        text: "Two plus two equals"
+        sampling_params:
+          temperature: 0
+          max_new_tokens: 8
