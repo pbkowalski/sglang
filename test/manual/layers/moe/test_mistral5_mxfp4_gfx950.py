@@ -1,5 +1,7 @@
 """Compare the gfx950 Mistral 5 experts with a dequantized CPU reference."""
 
+from types import SimpleNamespace
+
 import pytest
 import torch
 
@@ -26,6 +28,23 @@ def _qdq_activation(x):
     exponent = (exponent - (mantissa == 0.5).int()).clamp(-127, 127)
     q = torch.ldexp(groups, -exponent).to(torch.float8_e4m3fn)
     return torch.ldexp(q.float(), exponent).flatten(-2)
+
+
+@pytest.mark.skipif(not _is_gfx950(), reason="requires ROCm gfx950")
+def test_mistral5_mx_passes_model_config_gate_only_on_gfx950(monkeypatch):
+    from sglang.srt.configs import model_config
+
+    config = SimpleNamespace(
+        quantization=None,
+        is_draft_model=False,
+        _parse_quant_hf_config=lambda: {"quant_method": "mistral5_mx"},
+        _find_quant_modelslim_config=lambda: None,
+    )
+    model_config.ModelConfig._verify_quantization(config)
+    assert config.quantization == "mistral5_mx"
+    monkeypatch.setattr(model_config, "is_gfx95_supported", lambda: False)
+    with pytest.raises(ValueError, match="mistral5_mx .*not supported in ROCm"):
+        model_config.ModelConfig._verify_quantization(config)
 
 
 @pytest.mark.skipif(not _is_gfx950(), reason="requires ROCm gfx950")
