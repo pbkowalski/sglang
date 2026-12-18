@@ -9,7 +9,7 @@ from mistral_common.tokens.tokenizers.mistral import MistralTokenizer
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arm", choices=("sglang", "vllm"))
+    parser.add_argument("arm", choices=("sglang", "vllm", "sglang-fp8"))
     parser.add_argument("tekken", type=Path)
     args = parser.parse_args()
 
@@ -20,7 +20,9 @@ def main():
     server = config["server"]["args"]
     flags = server["args"]
     model, revision, port = (flags[key] for key in ("model", "revision", "port"))
-    if args.arm == "vllm":
+    if args.arm == "sglang-fp8":
+        flags["kv-cache-dtype"] = "fp8_e4m3"
+    elif args.arm == "vllm":
         reporting["args"].pop("tags")
         server.update(
             image="nemochonk-vllm-ref:3d4a8818",

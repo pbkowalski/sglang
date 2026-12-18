@@ -21,7 +21,7 @@ cfgs=("/app/repos/${repo##*/}/collector/itt_smoke.yaml")
 if [[ "$mode" == prepare ]]; then
     image=amdsiloai/sglang-private:collector_261218_nemochonk_mi355x
     docker image inspect nemochonk-vllm-ref:3d4a8818 >/dev/null
-    for arm in sglang vllm; do
+    for arm in sglang vllm sglang-fp8; do
         cfg="$root/logs/eager-$job-$arm.yaml"
         docker run --rm -v "$repo/collector:/recipe:ro" -v "$cache:/cache:ro" \
             "$image" python3 /recipe/itt_eager_compare.py \
@@ -36,7 +36,7 @@ elif [[ "$mode" == compare ]]; then
     if [[ ${#arms[@]} == 0 ]]; then arms=(sglang vllm); fi
     cfgs=()
     for arm in "${arms[@]}"; do
-        [[ "$arm" == sglang || "$arm" == vllm ]]
+        [[ "$arm" == sglang || "$arm" == vllm || "$arm" == sglang-fp8 ]]
         cfg="eager-$job-$arm.yaml"
         [[ -s "$root/logs/$cfg" ]]
         cfgs+=("/app/repos/logs/$cfg")
