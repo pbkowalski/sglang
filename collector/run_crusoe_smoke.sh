@@ -20,9 +20,11 @@ if [[ $# == 0 ]]; then
     entry=${BASH_SOURCE[0]##*/}
     case "$entry" in
         *-nemochonk-prepare-feature-*.sh)
-            arm=${entry##*-}; set -- prepare-feature "${arm%.sh}"
+            arm=${entry#*-nemochonk-prepare-feature-}; set -- prepare-feature "${arm%.sh}"
             ;;
-        *-nemochonk-feature-*.sh) arm=${entry##*-}; set -- feature "${arm%.sh}" ;;
+        *-nemochonk-feature-*.sh)
+            arm=${entry#*-nemochonk-feature-}; set -- feature "${arm%.sh}"
+            ;;
         *-nemochonk-eval.sh) set -- eval ;;
     esac
 fi
@@ -54,8 +56,8 @@ if [[ "$mode" == prepare-eval || "$mode" == eval ]]; then
     done
     if [[ "$mode" == prepare-eval ]]; then exit; fi
 elif [[ "$mode" == prepare-feature || "$mode" == feature ]]; then
-    arm=${2:?Select 250k, 500k, 900k, or chat}
-    [[ "$arm" =~ ^(250k|500k|900k|chat)$ ]]
+    arm=${2:?Select 250k, 500k, 500k-bf16, 900k, or chat}
+    [[ "$arm" =~ ^(250k|500k|500k-bf16|900k|chat)$ ]]
     cfg="feature-$job-$arm.yaml"
     if [[ "$mode" == prepare-feature ]]; then
         image=nemochonk-sglang:9092294fe2

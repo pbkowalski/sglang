@@ -80,7 +80,7 @@ def chat_requests(model):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("arm", choices=("250k", "500k", "900k", "chat"))
+    parser.add_argument("arm", choices=("250k", "500k", "500k-bf16", "900k", "chat"))
     parser.add_argument("tekken", type=Path)
     parser.add_argument("--image", required=True)
     args = parser.parse_args()
@@ -88,11 +88,12 @@ def main():
     config = yaml.safe_load(Path(__file__).with_name("itt_smoke.yaml").read_text())
     reporting = config["reporting"]["args"]
     reporting.pop("tags", None)
-    reporting["run_name"] = f"nemochonk-flash-gfx950-tp4-fp8-{args.arm}"
+    stage = "bf16-500k" if args.arm == "500k-bf16" else f"fp8-{args.arm}"
+    reporting["run_name"] = f"nemochonk-flash-gfx950-tp4-{stage}"
     server = config["server"]["args"]
     server["image"] = args.image
     flags = server["args"]
-    flags["kv-cache-dtype"] = "fp8_e4m3"
+    flags["kv-cache-dtype"] = "bfloat16" if args.arm == "500k-bf16" else "fp8_e4m3"
     warmup = config["benchmarks"][0]
     endpoint = f"http://127.0.0.1:{flags['port']}"
 
@@ -113,7 +114,7 @@ def main():
     else:
         from mistral_common.tokens.tokenizers.mistral import MistralTokenizer
 
-        budget = int(args.arm[:-1]) * 1000
+        budget = int(args.arm.split("-")[0].removesuffix("k")) * 1000
         flags.update(
             {
                 "context-length": budget + 2048,
