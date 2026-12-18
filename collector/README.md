@@ -1,8 +1,28 @@
 # NemoChonk Flash on MI355X
 
-The first gate serves the official Flash checkpoint on four MI355X GPUs.
-The gate uses eager execution, BF16 attention K/V and FP8 index keys.
-The gate does not use MTP.
+## What we changed
+
+[sglang#59290](https://github.com/sgl-project/sglang/pull/59290) adds the NemoChonk model to SGLang. It uses NVIDIA kernels.
+The MI355X port keeps the model, checkpoint loading, and cache ownership from that PR.
+It adds ROCm implementations for three parts of the forward pass.
+[vllm#75400](https://github.com/vllm-project/vllm/pull/75400) provides the MI355X reference. The SGLang image does not run vLLM.
+
+| What the NVIDIA path uses | What the MI355X port adds |
+| --- | --- |
+| FlashInfer GDP for recurrent layers | [Triton recurrence](https://github.com/pbkowalski/sglang/commit/93dead9e65) for prefill and decode. It keeps FP32 state in SGLang's cache slots and applies all three Householder updates per token. |
+| DeepGEMM scoring and FlashInfer top-k for sparse attention | [AITER scoring and SGLang top-k slot mapping](https://github.com/pbkowalski/sglang/commit/8a0eab290c). The port reuses Triton attention over the selected K/V rows. |
+| CuTe-DSL for packed MXFP4 experts | [A gfx950 Triton expert kernel](https://github.com/pbkowalski/sglang/commit/e749687cdd) that reads the packed checkpoint weights and uses MXFP8 activations. SGLang still handles expert routing and TP reduction. |
+
+The [ROCm launch changes](https://github.com/pbkowalski/sglang/commit/dee1dc75af) select Triton experts and BF16 K/V by default.
+The [quantization gate change](https://github.com/pbkowalski/sglang/commit/74e01f888f) lets gfx950 load the packed checkpoint.
+The [processor fallback](https://github.com/pbkowalski/sglang/commit/9c67021fc2) builds the Pixtral processor from the checkpoint config and Tekken tokenizer.
+The checkpoint has no Hugging Face processor files.
+
+The port first serves the checkpoint on four MI355X GPUs with BF16 attention K/V and FP8 index keys.
+The published image also adds [packed FP8 attention K/V](https://github.com/pbkowalski/sglang/commit/e015d9c4d7) and [decode graph replay](https://github.com/pbkowalski/sglang/commit/ba3d6e2aa0).
+Neither feature is necessary for BF16 eager serving. The published image does not have the experimental MTP port.
+
+[Compare the imported SGLang PR with the published image source](https://github.com/pbkowalski/sglang/compare/30767c7400827cd1aaedd259ab1d7412270cb4c9...9092294fe27fe06231465ab7ad2eb2359f1d8516).
 
 ## Published image
 
@@ -14,7 +34,6 @@ The installed SGLang package metadata identifies the base image. The source chec
 
 The [FP8 decode graph run](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/3983878689942479/runs/8576b051fc064e16aaf7aa23246f0f95) has the tested config and the component test log.
 The graph run matches the [FP8 eager run](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/3983878689942479/runs/92ede2e7605647ffbaefab74c4b3cbd3) for all 16 output tokens and their log probabilities.
-The image does not contain the MTP port.
 
 The [chat check](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/3983878689942479/runs/c330d67cd2b046efae2b1a0bfb51ec3b) verifies a Pixtral image, a separate reasoning response, and a streamed tool call.
 The [250K retrieval check](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/3983878689942479/runs/c12b64794c1745dbb0df64b4f3829a72) returns the expected code on both requests.
