@@ -18,11 +18,20 @@ weights=("$cache/$model/$snapshot/"*.safetensors)
 mkdir -p "$root/logs"
 mode=${1:-smoke}
 cfgs=("/app/repos/${repo##*/}/collector/itt_smoke.yaml")
+port=18080
 if [[ "$mode" == prepare-eval || "$mode" == eval ]]; then
-    arm=${2:?Select sglang or vllm}
-    [[ "$arm" == sglang || "$arm" == vllm ]]
-    cfg="gsm8k-$job-$arm.yaml"
-    if [[ "$mode" == prepare-eval ]]; then
+    arms=("${@:2}")
+    if [[ ${#arms[@]} == 0 ]]; then arms=(sglang vllm); fi
+    cfgs=()
+    port=18081
+    for arm in "${arms[@]}"; do
+        [[ "$arm" == sglang || "$arm" == vllm ]]
+        cfg="gsm8k-$job-$arm.yaml"
+        if [[ "$mode" == eval ]]; then
+            [[ -s "$root/logs/$cfg" ]]
+            cfgs+=("/app/repos/logs/$cfg")
+            continue
+        fi
         image=nemochonk-sglang:9092294fe2
         override=()
         if [[ "$arm" == sglang ]]; then override=(--image "$image"); fi
@@ -32,10 +41,8 @@ if [[ "$mode" == prepare-eval || "$mode" == eval ]]; then
             > "$root/logs/$cfg.tmp"
         mv "$root/logs/$cfg.tmp" "$root/logs/$cfg"
         printf 'ITT config: %s\n' "$root/logs/$cfg"
-        exit
-    fi
-    [[ -s "$root/logs/$cfg" ]]
-    cfgs=("/app/repos/logs/$cfg")
+    done
+    if [[ "$mode" == prepare-eval ]]; then exit; fi
 elif [[ "$mode" == prepare-feature || "$mode" == feature ]]; then
     arm=${2:?Select 250k, 500k, 900k, or chat}
     [[ "$arm" =~ ^(250k|500k|900k|chat)$ ]]
@@ -94,10 +101,19 @@ else
     [[ "$mode" == smoke ]]
 fi
 
-pids=$(rocm-smi --showpids)
-printf '%s\n' "$pids"
-[[ "$pids" == *"No KFD PIDs currently running"* ]]
-[[ -z "$(ss -H -ltn 'sport = :18080')" ]]
+if [[ "$mode" == feature || "$mode" == eval ]]; then
+    if [[ "$mode" == feature ]]; then gpus=(0 1 2 3); else gpus=(4 5 6 7); fi
+    rocm-smi -d "${gpus[@]}" --showmeminfo vram | awk '
+        { print }
+        /VRAM Total Used Memory \(B\):/ { n++; if ($NF >= 1073741824) busy=1 }
+        END { exit busy || n != 4 }
+    '
+else
+    pids=$(rocm-smi --showpids)
+    printf '%s\n' "$pids"
+    [[ "$pids" == *"No KFD PIDs currently running"* ]]
+fi
+[[ -z "$(ss -H -ltn "sport = :$port")" ]]
 docker inspect --format '{{.State.Running}}' "$ct" | awk '$0=="true"{yes=1} END{exit !yes}'
 
 log="$root/logs/$mode-$job-$(date -u +%Y%m%dT%H%M%SZ).log"

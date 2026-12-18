@@ -4,6 +4,22 @@ The first gate serves the official Flash checkpoint on four MI355X GPUs.
 The gate uses eager execution, BF16 attention K/V and FP8 index keys.
 The gate does not use MTP.
 
+## Published image
+
+Use `amdsiloai/sglang-private:collector_261218_nemochonk_mi355x@sha256:1ac328c44c6250262172a7ad60b5f0c003991d72728577c8ca728fa5fd7e3b4e`.
+The image uses SGLang source revision `9092294fe27fe06231465ab7ad2eb2359f1d8516`.
+The image uses Torch `2.11.0+rocm10.0.0`, Triton `3.9.0+gitb7ddcf86`, and Transformers `5.19.0`.
+The Dockerfile gives the AITER commit and the `mistral-common` version.
+The installed SGLang package metadata identifies the base image. The source checkout takes precedence at runtime.
+
+The [FP8 decode graph run](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/3983878689942479/runs/8576b051fc064e16aaf7aa23246f0f95) has the tested config and the component test log.
+The graph run matches the [FP8 eager run](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/3983878689942479/runs/92ede2e7605647ffbaefab74c4b3cbd3) for all 16 output tokens and their log probabilities.
+The image does not contain the MTP port.
+
+The [experimental MTP run](https://adb-4032599967441609.9.azuredatabricks.net/ml/experiments/3983878689942479/runs/59c2707366b34f7eafca3cb51060640a) uses `e700b25809`.
+It uses FP8 target K/V and BF16 draft K/V. Both output token sequences match FP8 eager.
+The server log shows zero, partial, and full draft acceptance. This check does not establish accuracy.
+
 | Input | Pin |
 | --- | --- |
 | SGLang base | `99092dd9cb88c3b6bb8dc288ea2e31ce6e0ee6d3` |
@@ -16,13 +32,13 @@ The gate does not use MTP.
 ## Build and check
 
 1. Push the collector commit to the `pbkowalski/sglang` fork.
-2. Set `SGLANG_REV` to the full commit SHA.
+2. Set `SGLANG_REV` to the full commit SHA of the source to build.
 3. Build the image from the `collector` directory.
 4. Run the gfx950 component tests on the image.
 5. Run [itt_smoke.yaml](itt_smoke.yaml) with ITT after the component tests pass.
 
 ```bash
-docker build --build-arg SGLANG_REV="$(git rev-parse HEAD)" \
+docker build --build-arg SGLANG_REV=9092294fe27fe06231465ab7ad2eb2359f1d8516 \
   -t amdsiloai/sglang-private:collector_261218_nemochonk_mi355x collector
 ```
 

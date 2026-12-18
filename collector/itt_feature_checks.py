@@ -91,6 +91,7 @@ def main():
     reporting["run_name"] = f"nemochonk-flash-gfx950-tp4-fp8-{args.arm}"
     server = config["server"]["args"]
     server["image"] = args.image
+    server["environment"]["ROCR_VISIBLE_DEVICES"] = "0,1,2,3"
     flags = server["args"]
     flags["kv-cache-dtype"] = "fp8_e4m3"
     warmup = config["benchmarks"][0]

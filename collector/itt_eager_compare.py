@@ -82,6 +82,8 @@ def main():
             parser.error("--gsm8k requires the SGLang or vLLM BF16 arm")
         flags = server["args"]
         flags["reasoning-parser"] = "mistral"
+        flags["port"] = 18081
+        server["environment"]["ROCR_VISIBLE_DEVICES"] = "4,5,6,7"
         context, concurrent = 18_432, 16
         if args.arm == "sglang":
             flags.update(
@@ -95,8 +97,10 @@ def main():
             flags.update({"max-model-len": context, "max-num-seqs": concurrent})
         reporting["args"].pop("tags", None)
         reporting["args"]["run_name"] = f"nemochonk-flash-gfx950-tp4-gsm8k-{args.arm}"
-        url = f"http://127.0.0.1:{port}/v1/chat/completions"
+        endpoint = f"http://127.0.0.1:{flags['port']}"
+        url = endpoint + "/v1/chat/completions"
         warmup = config["benchmarks"][0]
+        warmup["ready_check"]["url"] = endpoint + "/health"
         warmup["args"].update(
             url=url,
             json={
