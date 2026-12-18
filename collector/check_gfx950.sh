@@ -9,6 +9,10 @@ assert torch.version.hip, "This test needs ROCm."
 assert torch.cuda.device_count() == 1, "Expose one MI355X GPU to this test."
 arch = torch.cuda.get_device_properties(0).gcnArchName.split(":")[0]
 assert arch == "gfx950", f"This test needs gfx950, got {arch}."
+
+from aiter.ops.triton.attention.pa_mqa_logits import deepgemm_fp8_paged_mqa_logits
+
+assert callable(deepgemm_fp8_paged_mqa_logits)
 PY
 
 python3 -m pytest -q \

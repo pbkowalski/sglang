@@ -18,12 +18,13 @@ RUN set -eux; \
     test "${#SGLANG_REV}" -eq 40; \
     test "${TRITON_COMMIT}" = "${TRITON_REV}"; \
     test "$(git -C /sgl-workspace/aiter rev-parse HEAD)" = "${AITER_REV}"; \
-    git clone --depth 1 --single-branch --branch "${SGLANG_BRANCH}" \
-        https://github.com/pbkowalski/sglang.git /sgl-workspace/nemochonk; \
-    git -C /sgl-workspace/nemochonk checkout --detach "${SGLANG_REV}"; \
+    git init /sgl-workspace/nemochonk; \
+    git -C /sgl-workspace/nemochonk fetch --depth 1 \
+        https://github.com/pbkowalski/sglang.git "${SGLANG_REV}"; \
+    git -C /sgl-workspace/nemochonk checkout --detach FETCH_HEAD; \
     test "$(git -C /sgl-workspace/nemochonk rev-parse HEAD)" = "${SGLANG_REV}"; \
     python3 -m pip install --no-cache-dir "mistral-common[image]==${MISTRAL_COMMON_VERSION}"; \
     python3 -m pip list --format=freeze > /sgl-workspace/pip_freeze.txt
 
-ENV PYTHONPATH="/sgl-workspace/nemochonk/python:${PYTHONPATH}"
-RUN python3 -c 'import torch, sglang, mistral_common; from aiter.ops.triton.attention.pa_mqa_logits import deepgemm_fp8_paged_mqa_logits; assert torch.version.hip; assert sglang.__file__.startswith("/sgl-workspace/nemochonk/")'
+ENV PYTHONPATH="/sgl-workspace/nemochonk/python"
+RUN python3 -c 'import torch, sglang, mistral_common; assert torch.version.hip; assert sglang.__file__.startswith("/sgl-workspace/nemochonk/")'
