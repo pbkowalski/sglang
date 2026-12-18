@@ -4,7 +4,7 @@ set -euo pipefail
 repo=$(dirname "$(realpath "${BASH_SOURCE[0]}")")/..
 rev=$(git -C "$repo" rev-parse HEAD)
 branch=collector_261218_nemochonk_mi355x
-image="amdsiloai/sglang-private:$branch"
+image=${NEMOCHONK_IMAGE:-amdsiloai/sglang-private:$branch}
 test_gpu=${NEMOCHONK_TEST_GPU:-0}
 
 export DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker-anon}
